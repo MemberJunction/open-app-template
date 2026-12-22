@@ -5,7 +5,28 @@ fetched from a tagged GitHub release, the packages are installed from npm.
 Publishing = making those two things exist for a version. The pipeline is
 already wired in `.github/workflows/publish.yml`.
 
-## The release pipeline (two halves, deliberately)
+## The release pipeline (shared via `MemberJunction/mj-ci`)
+
+Versioning, door checks, build/test, and release-readiness workflows are thin SHA-pinned callers
+of [`MemberJunction/mj-ci`](https://github.com/MemberJunction/mj-ci) reusable workflows.
+`publish.yml` keeps its `build-and-publish` job caller-local (required for npm OIDC trusted
+publishing) and delegates the build, publish, tag, dist-tag verify, and back-merge steps to
+`MemberJunction/mj-ci/actions/publish-open-app`.
+
+When generating a new app from this template:
+
+- The workflow files already carry immutable 40-char SHAs for `MemberJunction/mj-ci` (no
+  hardcoded `bizapps-*` repo names).
+- Configure repository variable `APP_CLIENT_ID` and secret `APP_PRIVATE_KEY` (preferring an
+  exact-branch `release-ops` GitHub Environment for `version.yml`). Optionally configure
+  `BIZAPPS_TURBO_TOKEN` / `BIZAPPS_TURBO_SIGNATURE_KEY` (with `ci-cache-write` environment) for
+  trusted non-PR Turbo remote cache writes.
+- `reusable-version.yml` expects `release-lines.json` and `.github/scripts/release-lines.mjs`
+  on `next`; either add them for multi-line releases or replace `version.yml` with a
+  single-branch `changesets/action` job targeting `main`.
+- To receive automated SHA-pinned `mj-ci` updates, extend the shared Renovate preset in
+  `renovate.json`:
+  `{ "extends": ["github>MemberJunction/mj-ci//renovate/open-app-preset.json"] }`.
 
 Versioning and publishing are separate workflows, and neither pushes to a
 protected branch. The version bump arrives as a **pull request into `main`** (that
