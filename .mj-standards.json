@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/@memberjunction/standards/schema/mj-standards.schema.json",
+  "StandardsVersion": "6.3.0-edge.1",
+  "Checks": {
+    "ui-layers": {
+      "Severity": "error",
+      "Roots": [
+        "packages"
+      ],
+      "Options": {
+        "requireDeclared": false,
+        "requireDeclaredIn": [
+          "packages"
+        ]
+      }
+    }
+  }
+}

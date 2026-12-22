@@ -2,6 +2,7 @@
   "name": "@mj-sample-app/entities",
   "version": "0.0.0",
   "type": "module",
+  "mjUILayer": "runtime",
   "description": "Generated entity subclasses for the app schema. TODO(template): rename package + description.",
   "main": "dist/index.js",
   "files": ["/dist"],

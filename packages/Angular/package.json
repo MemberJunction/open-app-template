@@ -2,6 +2,7 @@
   "name": "@mj-sample-app/ng",
   "version": "0.0.0",
   "type": "module",
+  "mjUILayer": "surface",
   "description": "Client bootstrap package - Angular components loaded by MJExplorer via the generated open-app bootstrap import. TODO(template): rename.",
   "main": "dist/public-api.js",
   "files": [

@@ -26,6 +26,17 @@ Full guide + TypeScript examples: [`docs/claude/04-performance.md`](docs/claude/
 4. **`ConversationEngine`-Style Bounded Container Caching:** Never cache unbounded transactional tables globally or cache arbitrary `ExtraFilter` SQL list views. Cache only bounded container windows/subtrees (e.g., per-`SpaceID`, per-`ConversationID`, per-`RootParentID`) with `BaseEntity` event invalidation + explicit `Invalidate*()` + persona-switch eviction.
 5. **RLS-Safe Two-Step Entity Reads:** Never write raw SQL subqueries against RLS-filtered base views (`vw*`) inside `ExtraFilter`; read the RLS-protected entity via `RunView` first, then pass `ID IN (...)`.
 
+## L0→L4 UI Layering & Desktop/Electron Compatibility
+
+Full details: [`docs/claude/06-angular.md`](docs/claude/06-angular.md). Every package in `packages/` must declare `"mjUILayer"` and pass `.mj-standards.json` (`pnpm run mj:standards`):
+
+1. **L0→L4 Boundaries:** **L0 (`runtime`)** pure TS (`*-entities`, `*-core-entities-server`, `*-actions`, `*-server`, zero `@angular/*`) → **L1 presentational + L2 composite (`widgets`, `*-ng-widgets`)** framework-clean Angular (data only via `ProviderToUse`, emit intent events, zero `@angular/router` or `@memberjunction/ng-shared`) → **L3 Explorer surface (`surface`, `*-ng`)** thin shells navigating exclusively via `NavigationService` (never `Router.navigate` or `window.location.href`), calling `NotifyLoadComplete()`, and round-tripping tab state via query params → **L4 (`shell`)** Explorer Web & Desktop/Electron host (never declared by Open Apps).
+2. **User Preferences:** Persist via `UserInfoEngine.Instance` (`MJ: User Settings`) — never `localStorage` or `sessionStorage`.
+3. **External Links & Printing:** Open external URLs via `window.open(url, '_blank', 'noopener,noreferrer')`. Never use `window.open('', '_blank')` blank popups — use a hidden `<iframe srcdoc>` for printable reports.
+4. **Custom Top Regions:** Apps using `GetShellLayout()` / `TopRegionType` must honor `--mj-desktop-titlebar-inset-left`, `--mj-desktop-titlebar-inset-right`, and `.mj-desktop-drag-region`.
+5. **Progressive Desktop Enhancement:** Feature-detect desktop host capabilities exclusively through `DesktopBridgeService` / `DesktopShellIntegrationService` (`IsDesktopHost`) — zero Electron imports in Open Apps.
+6. **Untrusted Iframes:** Keep untrusted iframes opaque-origin (`sandbox="allow-scripts"`).
+
 ## MJ Docs (MJ: Artifacts) vs. MJ: Comments vs. Quick Notes Rubric
 
 Canonical guide (upstream `MemberJunction/MJ` repository, path `MJ/guides/MJ_DOCS_COMMENTS_AND_NOTES_GUIDE.md`): [MJ Docs, Comments & Notes Guide](https://github.com/MemberJunction/MJ/blob/next/guides/MJ_DOCS_COMMENTS_AND_NOTES_GUIDE.md).
@@ -77,6 +88,7 @@ Follow the upstream `MemberJunction/MJ` [`PUBLISH_NO_BREAK_POLICY.md`](https://g
 ```sh
 pnpm run build:packages                                            # Build all app packages
 pnpm run test                                                      # Run package unit tests
+pnpm run mj:standards                                              # Enforce .mj-standards.json (ui-layers)
 node --test .github/scripts/__tests__/*.spec.mjs                   # Run CI guard specs
 node ./.github/scripts/check-migration-codegen-alignment.mjs --base origin/next # Check migration <-> CodeGen alignment
 ```

@@ -2,6 +2,7 @@
   "name": "@mj-sample-app/server",
   "version": "0.0.0",
   "type": "module",
+  "mjUILayer": "runtime",
   "description": "Server bootstrap package - loaded by MJAPI at startup via the manifest's startupExport. TODO(template): rename.",
   "main": "dist/index.js",
   "files": ["/dist"],

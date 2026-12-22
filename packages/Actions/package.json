@@ -2,6 +2,7 @@
   "name": "@mj-sample-app/actions",
   "version": "0.0.0",
   "type": "module",
+  "mjUILayer": "runtime",
   "description": "MJ Actions exposed by this app (generated subclasses + hand-written actions). TODO(template): rename.",
   "main": "dist/index.js",
   "files": ["/dist"],
