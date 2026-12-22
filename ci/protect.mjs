@@ -60,22 +60,22 @@ const ACTIONS_INTEGRATION_ID = 15368;
 
 /** Door checks on `next` — cheap gates every PR must clear. */
 const DOOR_CHECKS = [
-  'migration naming',
-  'migration changeset',
-  'script references',
-  'Parse migrations (T-SQL syntax check)',
+  'changes / migration naming',
+  'changes / migration changeset',
+  'changes / script references',
+  'changes / Parse migrations (T-SQL syntax check)',
 ];
 
 /** Release-readiness checks on `main`. These are the gate the App must NOT be able to skip. */
 const RELEASE_CHECKS = [
-  'rr: changesets',
-  'rr: minor bump',
-  'rr: metadata shipped',
-  'rr: pg counterparts',
-  'rr: release base current',
-  'rr: migration immutability',
-  'rr: packages on npm',
-  'build',
+  'release-readiness / rr: changesets',
+  'release-readiness / rr: minor bump',
+  'release-readiness / rr: metadata shipped',
+  'release-readiness / rr: pg counterparts',
+  'release-readiness / rr: release base current',
+  'release-readiness / rr: migration immutability',
+  'release-readiness / rr: packages on npm',
+  'build / build',
 ];
 
 const PR_RULE = (count) => ({
@@ -258,7 +258,20 @@ for (const wf of workflows) {
   if (file?.content) workflowSource += Buffer.from(file.content, 'base64').toString('utf8');
 }
 if (workflowSource) {
-  const undeclared = [...DOOR_CHECKS, ...RELEASE_CHECKS].filter((c) => !workflowSource.includes(c));
+  const callerPrefixes = new Map([
+    ['changes', 'reusable-changes.yml'],
+    ['release-readiness', 'reusable-release-readiness.yml'],
+    ['build', 'reusable-build-test.yml'],
+  ]);
+  const isDeclared = (context) => {
+    if (workflowSource.includes(context)) return true;
+    const sep = context.indexOf(' / ');
+    if (sep === -1) return false;
+    const caller = context.slice(0, sep);
+    const targetWorkflow = callerPrefixes.get(caller);
+    return Boolean(targetWorkflow && workflowSource.includes(targetWorkflow));
+  };
+  const undeclared = [...DOOR_CHECKS, ...RELEASE_CHECKS].filter((c) => !isDeclared(c));
   if (undeclared.length) {
     console.log('⚠ no workflow in this repo declares these required contexts:');
     for (const c of undeclared) console.log(`    ${c}`);
