@@ -74,6 +74,28 @@ guarantees your registration lands after (and thus outranks) the generated
 one. Wrap form content in `<mj-record-form-container>`, not a raw
 `<mj-form-toolbar>` (the container owns the History/Tags/List panels).
 
+## L0→L4 UI Layering & Desktop/Electron Compatibility
+
+Every MJ Open App must work identically in MJ Explorer on the web and inside the unified MJ Desktop/Electron shell. This repository enforces UI layering through [`.mj-standards.json`](../../.mj-standards.json) (`pnpm run mj:standards` / `mj standards check`) and a mandatory `"mjUILayer"` field in every `packages/*/package.json`.
+
+### Layer boundaries (L0 → L4)
+
+| Layer | `mjUILayer` | Package pattern | Rules |
+|---|---|---|---|
+| **L0 — Runtime** | `"runtime"` | `*-entities`, `*-core-entities-server`, `*-actions`, `*-server` | Pure TypeScript only — **zero** `@angular/*` imports or dependencies. |
+| **L1 — Presentational** | `"widgets"` | `*-ng-widgets` | Props in (`@Input()`), events out (`@Output()`), zero data access. |
+| **L2 — Composite** | `"widgets"` | `*-ng-widgets` | Framework-clean Angular. May read/write data **only** through `this.ProviderToUse` (`BaseAngularComponent`); emits `Before*`/`After*` or `*Requested` intent events. **Zero** `@angular/router`, `@memberjunction/ng-shared`, or `@memberjunction/ng-explorer-*` imports or dependencies. |
+| **L3 — Explorer surface** | `"surface"` | `*-ng` | Thin `BaseResourceComponent` / `BaseDashboard` / `BaseFormComponent` shells. Navigate **exclusively** via `NavigationService` (never `Router.navigate`, `ActivatedRoute`, or `window.location.href`), always call `this.NotifyLoadComplete()`, and round-trip tab state via query params (`GetQueryParams()` / `OnQueryParamsChanged()`). |
+| **L4 — Host shell** | `"shell"` | MJ Explorer Web & Desktop/Electron | Host-owned navigation and chrome. Open Apps never declare `"shell"` and never import Electron APIs directly. |
+
+### Desktop & Electron shell compatibility
+
+- **User preferences via `UserInfoEngine`:** Persist user preferences through `UserInfoEngine.Instance` (`MJ: User Settings`) — never `localStorage` or `sessionStorage`.
+- **External links & printable reports:** Open external links with `window.open(url, '_blank', 'noopener,noreferrer')` so both web browsers and the Desktop/Electron shell route them cleanly to the user's OS browser. **Never** open blank popups via `window.open('', '_blank')` (which breaks in Electron's controlled window policy) — render printable reports inside a hidden `<iframe srcdoc>` and print from that frame.
+- **Custom top-region shell layouts:** When an app customizes Explorer's header via `GetShellLayout()` / `TopRegionType`, pad the region with `var(--mj-desktop-titlebar-inset-left, 0px)` and `var(--mj-desktop-titlebar-inset-right, 0px)` and apply `.mj-desktop-drag-region` to non-interactive bar areas (keeping buttons/inputs clickable) so native macOS/Windows titlebar controls never overlap app chrome.
+- **Progressive desktop enhancement (zero Electron imports):** Feature-detect desktop host capabilities exclusively via `DesktopBridgeService` / `DesktopShellIntegrationService` (`IsDesktopHost`) — **never** import `electron`, `ipcRenderer`, or `window.require` in an Open App. Every feature must gracefully degrade on the web.
+- **Untrusted iframes stay opaque-origin:** Always isolate untrusted HTML/preview content in `<iframe sandbox="allow-scripts">` (opaque origin — never add `allow-same-origin` alongside `allow-scripts` for untrusted content).
+
 ## Design tokens — no hardcoded colors
 
 Every color in component CSS uses a semantic `--mj-*` token (`--mj-text-primary`,

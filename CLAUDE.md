@@ -122,6 +122,21 @@ Full concrete TypeScript examples live in [`docs/claude/04-performance.md`](docs
 4. **`ConversationEngine`-Style Bounded Container Caching:** Never cache unbounded transactional tables globally or cache arbitrary `ExtraFilter` SQL list views. Cache only bounded container windows/subtrees (e.g., per-`SpaceID`, per-`ConversationID`, per-`RootParentID`) with `BaseEntity` event invalidation + explicit `Invalidate*()` + persona-switch eviction.
 5. **RLS-Safe Two-Step Entity Reads:** Never write raw SQL subqueries against RLS-filtered base views (`vw*`) inside `ExtraFilter`; read the RLS-protected entity via `RunView` first, then pass `ID IN (...)`.
 
+## L0→L4 UI Layering & Desktop/Electron Compatibility
+
+Every Open App runs identically in MJ Explorer on the web and in the unified Desktop/Electron shell. Follow MJ's [`UI_LAYERING_GUIDE.md`](https://github.com/MemberJunction/MJ/blob/next/guides/UI_LAYERING_GUIDE.md) and [`docs/claude/06-angular.md`](docs/claude/06-angular.md):
+
+- **L0→L4 Layer Boundaries (enforced via `.mj-standards.json` + `"mjUILayer"` in every `packages/*/package.json`):**
+  - **L0 (`"runtime"`):** Pure TypeScript (`*-entities`, `*-core-entities-server`, `*-actions`, `*-server`) — zero `@angular/*` imports.
+  - **L1 presentational + L2 composite (`"widgets"`, e.g. `*-ng-widgets`):** Framework-clean Angular. L1 is props-in/events-out (no data access); L2 reads/writes data only through `this.ProviderToUse` and emits `Before*`/`After*` or `*Requested` intent events. **Zero** `@angular/router`, `@memberjunction/ng-shared`, or `@memberjunction/ng-explorer-*` imports/deps.
+  - **L3 Explorer surface (`"surface"`, `*-ng`):** Thin `BaseResourceComponent` / `BaseDashboard` / `BaseFormComponent` wrappers. Navigate **exclusively** via `NavigationService` (never `Router.navigate`, `ActivatedRoute`, or `window.location.href`), always call `this.NotifyLoadComplete()`, and round-trip tab state via query params (`GetQueryParams()` / `OnQueryParamsChanged()`).
+  - **L4 (`"shell"`):** MJ Explorer Web & Desktop/Electron host shell — Open Apps never declare `"shell"` and never import Electron.
+- **User preferences:** Persist via `UserInfoEngine.Instance` (`MJ: User Settings`) — never `localStorage` or `sessionStorage`.
+- **External links & printable reports:** Open external URLs with `window.open(url, '_blank', 'noopener,noreferrer')`. Never open blank popups via `window.open('', '_blank')` — render printable reports using a hidden `<iframe srcdoc>` instead.
+- **Custom top-region shell layouts:** Apps overriding Explorer's top bar via `GetShellLayout()` / `TopRegionType` must respect `--mj-desktop-titlebar-inset-left`, `--mj-desktop-titlebar-inset-right`, and `.mj-desktop-drag-region` so native window controls never collide with app chrome.
+- **Progressive desktop enhancement:** Feature-detect desktop capabilities strictly through `DesktopBridgeService` / `DesktopShellIntegrationService` (`IsDesktopHost`) — **zero** Electron imports (`electron`, `ipcRenderer`, `window.require`) in Open Apps.
+- **Untrusted iframes:** Keep untrusted HTML/preview iframes opaque-origin (`sandbox="allow-scripts"` — never pair `allow-scripts` with `allow-same-origin`).
+
 ## MJ Docs (MJ: Artifacts) vs. MJ: Comments vs. Quick Notes Rubric
 
 Canonical guide (upstream `MemberJunction/MJ` repository, path `MJ/guides/MJ_DOCS_COMMENTS_AND_NOTES_GUIDE.md`): [MJ Docs, Comments & Notes Guide](https://github.com/MemberJunction/MJ/blob/next/guides/MJ_DOCS_COMMENTS_AND_NOTES_GUIDE.md).
@@ -162,6 +177,7 @@ pnpm install                  # at the WORKSPACE PARENT when linked; here when s
 pnpm run build:packages       # build this app's packages
 pnpm run mj:migrate           # apply this app's migrations (needs a DB + .env)
 pnpm run mj:codegen           # regenerate entities/resolvers/forms after a schema change
+pnpm run mj:standards         # enforce .mj-standards.json (ui-layers, mjUILayer declarations)
 
 # one package only (from the workspace root):
 pnpm --filter @mj-sample-app/ng run build
