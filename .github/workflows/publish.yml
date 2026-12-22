@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
 
       - name: Clean build, publish via npm OIDC, tag, and back-merge
-        uses: MemberJunction/mj-ci/actions/publish-open-app@b5cfe9ccd6027fdacc2c22a1e81dd1a46348a351 # v1.0.1
+        uses: MemberJunction/mj-ci/actions/publish-open-app@fec7f8bc36a4caea4ff77ff8d40824fcc6bf5676 # v1.0.2
         with:
           dist-tag: latest
           line: main
