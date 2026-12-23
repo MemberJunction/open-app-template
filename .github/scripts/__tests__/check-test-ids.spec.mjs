@@ -620,6 +620,9 @@ test('init-template.mjs leaves check-test-ids.spec.mjs untouched, rewrites world
   const specRelPath = '.github/scripts/__tests__/check-test-ids.spec.mjs';
   const specBefore = readFileSync(join(cloneDir, specRelPath), 'utf8');
 
+  const suiteBefore = JSON.parse(
+    readFileSync(join(cloneDir, 'metadata-optional/integration-test/test-suites/mj-sample-app-integration.json'), 'utf8'),
+  );
   const initRes = spawnSync(
     process.execPath,
     [
@@ -641,28 +644,49 @@ test('init-template.mjs leaves check-test-ids.spec.mjs untouched, rewrites world
     { cwd: cloneDir, encoding: 'utf8' },
   );
   assert.equal(initRes.status, 0, initRes.stdout + initRes.stderr);
-  assert.match(initRes.stdout, /world\.mj-acme-crm\.\* refs updated/);
+  assert.match(initRes.stdout, /world\.records\.mj-acme-crm\.\* refs updated/);
 
   // F-1: spec file must remain byte-for-byte identical after init.
   const specAfter = readFileSync(join(cloneDir, specRelPath), 'utf8');
   assert.equal(specAfter, specBefore);
 
-  // F-2: longest-first replacement preserves mj-acme-crm verbatim for appSlug/world refs while rewriting check bundle/route short slug -> acme-crm.
+  // F-2: longest-first replacement preserves mj-acme-crm verbatim for AppSlug/world refs while rewriting check bundle/route short slug -> acme-crm.
   const appManifest = JSON.parse(readFileSync(join(cloneDir, 'mj-app.json'), 'utf8'));
   assert.equal(appManifest.name, 'mj-acme-crm');
   assert.deepEqual(appManifest.certification, {
     suiteNames: ['mj-acme-crm-integration'],
+    testMetadataDirs: ['metadata-optional/integration-test'],
     worldSeedScript: null,
-    worldManifestPath: 'world-manifest.mj-acme-crm.json',
-    regressionSuiteName: 'mj-acme-crm-regression',
+    worldManifestPath: null,
+    regressionSuiteName: null,
     uiRegressionEnabled: false,
   });
 
   const worldManifest = JSON.parse(readFileSync(join(cloneDir, 'world-manifest.template.json'), 'utf8'));
-  assert.equal(worldManifest.layer.appSlug, 'mj-acme-crm');
-  assert.deepEqual(worldManifest.securityExpectations.rlsTenantB.cannotAccessRecords, [
-    '{{world.mj-acme-crm.records.primary}}',
-  ]);
+  assert.equal(worldManifest.SchemaVersion, 1);
+  assert.equal(worldManifest.Layer.AppSlug, 'mj-acme-crm');
+  assert.ok(Object.prototype.hasOwnProperty.call(worldManifest.Records, 'mj-acme-crm.primary'));
+  assert.equal(worldManifest.Records['mj-acme-crm.primary'].AppSlug, 'mj-acme-crm');
+  assert.equal(worldManifest.Records['mj-acme-crm.primary'].CreatedByTestId, 'IT-MJACMECRM-0001');
+  assert.deepEqual(worldManifest.UiCoverageMap[0].RequiredTestIds, ['REG-MJACMECRM-0001']);
+
+  const suiteAfter = JSON.parse(
+    readFileSync(join(cloneDir, 'metadata-optional/integration-test/test-suites/mj-sample-app-integration.json'), 'utf8'),
+  );
+  assert.equal(suiteAfter[0].fields.Name, 'mj-acme-crm-integration');
+  assert.notEqual(suiteAfter[0].primaryKey.ID, suiteBefore[0].primaryKey.ID);
+  assert.notEqual(
+    suiteAfter[0].relatedEntities['MJ: Test Suite Tests'][0].primaryKey.ID,
+    suiteBefore[0].relatedEntities['MJ: Test Suite Tests'][0].primaryKey.ID,
+  );
+  assert.equal(
+    suiteAfter[0].relatedEntities['MJ: Test Suite Tests'][0].fields.TestID,
+    '@lookup:MJ: Tests.Name=IT-MJACMECRM-0001',
+  );
+  const suiteSync = JSON.parse(
+    readFileSync(join(cloneDir, 'metadata-optional/integration-test/test-suites/.mj-sync.json'), 'utf8'),
+  );
+  assert.equal(suiteSync.pull.filter, "Name = 'mj-acme-crm-integration'");
 
   const itRecords = JSON.parse(
     readFileSync(join(cloneDir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json'), 'utf8'),
@@ -676,10 +700,10 @@ test('init-template.mjs leaves check-test-ids.spec.mjs untouched, rewrites world
   );
   assert.equal(regRecords[0].fields.Configuration.testId, 'REG-MJACMECRM-0001');
   assert.equal(regRecords[0].fields.Configuration.worldManifestInput, 'world-manifest.mj-acme-crm.json');
-  assert.equal(regRecords[0].fields.Configuration.targetRecordRef, '{{world.mj-acme-crm.records.primary}}');
+  assert.equal(regRecords[0].fields.Configuration.targetRecordRef, '{{world.records.mj-acme-crm.primary}}');
   assert.equal(
     regRecords[0].fields.InputDefinition.startUrl,
-    '{{baseUrl}}/app/acme-crm/records/{{world.mj-acme-crm.records.primary}}',
+    '{{baseUrl}}/app/acme-crm/records/{{world.records.mj-acme-crm.primary}}',
   );
 
   // F-2: starter READMEs must not be corrupted into false statements.

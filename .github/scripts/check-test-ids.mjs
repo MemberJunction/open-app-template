@@ -249,7 +249,7 @@ function walkJsonFiles(dirPath) {
   entries.sort((a, b) => a.name.localeCompare(b.name));
 
   for (const entry of entries) {
-    if (entry.name === 'node_modules' || entry.name === '.git') continue;
+    if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === 'test-suites') continue;
     const fullPath = join(dirPath, entry.name);
     if (entry.isDirectory()) {
       results.push(...walkJsonFiles(fullPath));
@@ -363,7 +363,13 @@ function readBaseRefRecords(rootDir, baseRef, scanDirs = SCAN_DIRS) {
     );
     listedFiles = out
       .split('\0')
-      .filter((line) => line.length > 0 && line.endsWith('.json') && basename(line) !== '.mj-sync.json')
+      .filter(
+        (line) =>
+          line.length > 0 &&
+          line.endsWith('.json') &&
+          basename(line) !== '.mj-sync.json' &&
+          !line.split('/').includes('test-suites'),
+      )
       .sort();
   } catch (err) {
     const detail = err.stderr?.toString().trim() || err.message;

@@ -51,10 +51,10 @@ This template ships optional Release Fortress metadata starters under
 integration and UI regression contracts without polluting `metadata/` until
 you opt in:
 
-- [`metadata-optional/integration-test/`](../../metadata-optional/integration-test/README.md) — `MJ: Tests` starter (`IntegrationTestDriver`, `IT-SAMPLE-0001`) declaring placeholder check bundle `sample-app-security` (fails loudly until registered via `testing.checkModules`; `noTeardown` / `worldManifest*` / `securityChecks.negativeChecks` are forward-looking descriptors not yet executed by current MJ drivers).
-- [`metadata-optional/regression-test/`](../../metadata-optional/regression-test/README.md) — `MJ: Tests` starter (`ComputerUseTestDriver`, `REG-SAMPLE-0001`) using `InputDefinition.goal`/`startUrl` with `{{baseUrl}}` and `{{world.mj-sample-app.records.primary}}` (placeholder route; standalone `PlaywrightTestDriver` and automatic `world.*` resolution are not yet shipped in the current MJ checkout).
-- [`world-manifest.template.json`](../../world-manifest.template.json) — additive OpenApp DAG world-manifest contract.
-- `mj-app.json` `certification` block — declares `suiteNames`, `worldSeedScript`, `worldManifestPath`, `regressionSuiteName`, and `uiRegressionEnabled` for zero-override `estate-certify` discovery. Set `worldSeedScript` to your real seeding script path and flip `uiRegressionEnabled: true` once real `REG-*` tests are wired up.
+- [`metadata-optional/integration-test/`](../../metadata-optional/integration-test/README.md) — `MJ: Tests` starter (`IntegrationTestDriver`, `IT-SAMPLE-0001`) plus its `MJ: Test Suites` record (`mj-sample-app-integration`) declaring placeholder check bundle `sample-app-security` (fails loudly until registered via `testing.checkModules`; `noTeardown` / `worldManifest*` / `securityChecks.negativeChecks` are forward-looking descriptors not yet executed by current MJ drivers).
+- [`metadata-optional/regression-test/`](../../metadata-optional/regression-test/README.md) — `MJ: Tests` starter (`ComputerUseTestDriver`, `REG-SAMPLE-0001`) using `InputDefinition.goal`/`startUrl` with `{{baseUrl}}` and `{{world.records.mj-sample-app.primary}}` (placeholder route; standalone `PlaywrightTestDriver` and automatic `world.*` resolution are not yet shipped in the current MJ checkout).
+- [`world-manifest.template.json`](../../world-manifest.template.json) — additive OpenApp DAG world-manifest contract conforming to MJ's PascalCase `WorldManifest` v1 schema.
+- `mj-app.json` `certification` block — declares `suiteNames`, `testMetadataDirs`, `worldSeedScript`, `worldManifestPath`, `regressionSuiteName`, and `uiRegressionEnabled` for zero-override `estate-certify` discovery. Keep `worldManifestPath: null` until a real `worldSeedScript` (or committed manifest) emits `world-manifest.<appSlug>.json`. Keep `regressionSuiteName: null` while `uiRegressionEnabled` is `false` (MJ's `discover.ts` ignores `uiRegressionEnabled` and `planner.ts` schedules `ui-regression` whenever `regressionSuiteName` is set); ship a matching `MJ: Test Suites` record before setting `uiRegressionEnabled: true` and populating `regressionSuiteName`.
 
 ### Universal Append-Only Test IDs
 
@@ -96,11 +96,13 @@ optional (when set, it must be a valid test ID).
   dependency app's manifest) and emits an additive
   `world-manifest.<appSlug>.json` matching
   [`world-manifest.template.json`](../../world-manifest.template.json):
-  - `layer`: `{ appSlug, version, gitSha, hasNewCommitsSincePriorEdge, dependsOn }` (`appSlug` MUST match `mj-app.json`'s canonical lowercase `name` verbatim matching `/^[a-z0-9]+(?:-[a-z0-9]+)*$/` — do **not** strip a leading `mj-` prefix; `gitSha` MUST be a strict 40-character hexadecimal git commit SHA matching `/^[0-9a-fA-F]{40}$/`)
-  - `identities`: principals used for standard and negative security checks (`admin`, `standardUser`, `noGrant`, `rlsTenantB`)
-  - `records`: logical keys mapping to seeded UUIDs (referenced in regression tests via `{{world.<appSlug>.records.<key>}}`, never hardcoded, where `<appSlug>` equals `mj-app.json`'s `name` verbatim — e.g. `mj-sample-app` — and matches `layer.appSlug`, `certification.worldManifestPath`, and the manifest filename)
-  - `securityExpectations`: expected denials / tenant isolation invariants
-  - `uiCoverageMap`: Explorer routes / `DriverClass` entries mapped to `REG-*` IDs
+  - `SchemaVersion`: literal `1`
+  - `Layer`: `{ AppSlug, Version, GitSha, HasNewCommitsSincePriorEdge, DependsOn }` (`AppSlug` MUST match `mj-app.json`'s canonical lowercase `name` verbatim matching `/^[a-z0-9]+(?:-[a-z0-9]+)*$/` — do **not** strip a leading `mj-` prefix; `GitSha` MUST be a strict 40-character hexadecimal git commit SHA matching `/^[0-9a-fA-F]{40}$/`)
+  - `Identities`: map of key → `{ UserId, Email, AppSlug, RoleNames?, TenantKey?, Description? }` (`UserId` must be a valid UUID)
+  - `Records`: map of logical key → `{ Entity, Id, AppSlug, KeyFields?, CreatedByTestId?, Scratch? }`. Reference records in regression tests via `{{world.records.<key>}}` (never hardcoded, and never `{{world.<appSlug>.records.<key>}}` — MJ's `ResolveWorldVariables` only accepts top-level namespaces `identities`, `records`, `layer`, `schemaVersion`, and `generatedAt`). Put the app slug inside the record key after `records.` (e.g. `Records["mj-sample-app.primary"]` → `{{world.records.mj-sample-app.primary}}`).
+  - `SecurityExpectations`: array of `{ Identity, Entity, Field?, Operation, Expect }` (`Operation`: `read|create|update|delete|execute`, `Expect`: `allow|deny`)
+  - `UiCoverageMap`: array of `{ AppName, DashboardOrResource?, RequiredTestIds }`
+  - `GeneratedAt`: ISO-8601 timestamp string
 
 ### Enforcing With `check:test-ids` and `validate-world-manifest.mjs`
 

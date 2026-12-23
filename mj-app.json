@@ -60,9 +60,12 @@
     "suiteNames": [
       "mj-sample-app-integration"
     ],
+    "testMetadataDirs": [
+      "metadata-optional/integration-test"
+    ],
     "worldSeedScript": null,
-    "worldManifestPath": "world-manifest.mj-sample-app.json",
-    "regressionSuiteName": "mj-sample-app-regression",
+    "worldManifestPath": null,
+    "regressionSuiteName": null,
     "uiRegressionEnabled": false
   },
   "categories": ["Template"],

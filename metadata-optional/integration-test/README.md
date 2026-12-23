@@ -38,11 +38,12 @@ pushed automatically by `mj sync push --dir=metadata` until you opt in.
 2. **Consume upstream `world-manifest.core-mj.json`, emit additive `world-manifest.<appSlug>.json`:**
    - The canonical lowercase layer key `<appSlug>` MUST match `mj-app.json`'s
      `name` verbatim (matching `/^[a-z0-9]+(?:-[a-z0-9]+)*$/`; do **not** strip
-     a leading `mj-` prefix). Keep `layer.appSlug`, the filename
+     a leading `mj-` prefix). Keep `Layer.AppSlug`, the filename
      (`world-manifest.<appSlug>.json`), `mj-app.json`'s
-     `certification.worldManifestPath`, and the template namespace
-     (`{{world.<appSlug>.records.<key>}}`) identical.
-   - `layer.gitSha` MUST be a strict 40-character hexadecimal git commit SHA
+     `certification.worldManifestPath` (when non-null), and the record key
+     prefix (`Records["<appSlug>.<key>"]`, referenced via
+     `{{world.records.<appSlug>.<key>}}`) identical.
+   - `Layer.GitSha` MUST be a strict 40-character hexadecimal git commit SHA
      (`/^[0-9a-fA-F]{40}$/`).
    - Input: `Configuration.worldManifestInput` points to the upstream layer
      manifest (`world-manifest.core-mj.json`, or a dependency OpenApp's manifest).
@@ -73,10 +74,13 @@ pushed automatically by `mj sync push --dir=metadata` until you opt in.
 ## Adopting This Starter
 
 1. Sync explicitly via `mj sync push --dir=metadata-optional/integration-test`
-   (the root `.mj-sync.json` sets `"directoryOrder": ["tests"]`, and
-   `tests/.mj-sync.json` declares `entity: "MJ: Tests"`, `filePattern: "*.json"`,
-   `pull.filter`, and `pull.lookupFields.TypeID`). If you instead move the test
-   definitions into `metadata/tests/`, you must also create an entity
+   (the root `.mj-sync.json` sets `"directoryOrder": ["tests", "test-suites"]`,
+   `tests/.mj-sync.json` declares `entity: "MJ: Tests"`, and
+   `test-suites/.mj-sync.json` declares `entity: "MJ: Test Suites"` for
+   `mj-sample-app-integration`). `mj-app.json` declares this directory in
+   `certification.testMetadataDirs` so `estate-certify` discovers both the
+   starter test and its suite. If you instead move the test definitions into
+   `metadata/tests/`, you must also create an entity
    `metadata/tests/.mj-sync.json` with a matching `filePattern` (e.g. `"*.json"`,
    or `"**/.*.json"` if you rename files with a leading dot) and add `"tests"`
    to `directoryOrder` in `metadata/.mj-sync.json`.

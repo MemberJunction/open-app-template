@@ -311,43 +311,60 @@ if (appRecordPath) {
   }
 }
 
-// ---------- starter MJ: Tests records (metadata-optional/*/tests/*.json) ----
+// ---------- starter MJ: Tests & MJ: Test Suites records ---------------------
 // Same collision rule as MJ: Applications above: every derived app must get its
-// own MJ: Tests primaryKey.ID UUIDs so syncing into a shared additive OpenApp
-// certification DB never overwrites another app's records. Re-mint only when
-// initializing from template state; preserve IDs on subsequent re-runs.
+// own primaryKey.ID UUIDs (including nested MJ: Test Suite Tests rows) so
+// syncing into a shared additive OpenApp certification DB never overwrites
+// another app's records. Re-mint only when initializing from template state;
+// preserve IDs on subsequent re-runs.
 let starterTestsNote = null;
 const OPTIONAL_META_DIR = 'metadata-optional';
+function remintRecordUuids(rec) {
+  let count = 0;
+  if (!rec || typeof rec !== 'object') return count;
+  if (rec.primaryKey && typeof rec.primaryKey === 'object' && 'ID' in rec.primaryKey) {
+    rec.primaryKey.ID = randomUUID().toUpperCase();
+    delete rec.sync;                       // checksum is stale once the ID moves
+    count++;
+  }
+  if (rec.relatedEntities && typeof rec.relatedEntities === 'object') {
+    for (const children of Object.values(rec.relatedEntities)) {
+      if (!Array.isArray(children)) continue;
+      for (const child of children) {
+        count += remintRecordUuids(child);
+      }
+    }
+  }
+  return count;
+}
 if (isTemplate && existsSync(OPTIONAL_META_DIR)) {
   let reminted = 0;
   for (const sub of readdirSync(OPTIONAL_META_DIR)) {
-    const testsDir = `${OPTIONAL_META_DIR}/${sub}/tests`;
-    if (!existsSync(testsDir) || !statSync(testsDir).isDirectory()) continue;
-    for (const file of readdirSync(testsDir)) {
-      if (!file.endsWith('.json') || file === '.mj-sync.json') continue;
-      const testPath = `${testsDir}/${file}`;
-      try {
-        const parsed = JSON.parse(readFileSync(testPath, 'utf8'));
-        const items = Array.isArray(parsed) ? parsed : [parsed];
-        let touched = false;
-        for (const rec of items) {
-          if (rec && typeof rec === 'object' && rec.primaryKey && typeof rec.primaryKey === 'object' && 'ID' in rec.primaryKey) {
-            rec.primaryKey.ID = randomUUID().toUpperCase();
-            delete rec.sync;                       // checksum is stale once the ID moves
-            reminted++;
-            touched = true;
+    for (const childDir of ['tests', 'test-suites']) {
+      const targetDir = `${OPTIONAL_META_DIR}/${sub}/${childDir}`;
+      if (!existsSync(targetDir) || !statSync(targetDir).isDirectory()) continue;
+      for (const file of readdirSync(targetDir)) {
+        if (!file.endsWith('.json') || file === '.mj-sync.json') continue;
+        const recordPath = `${targetDir}/${file}`;
+        try {
+          const parsed = JSON.parse(readFileSync(recordPath, 'utf8'));
+          const items = Array.isArray(parsed) ? parsed : [parsed];
+          let fileReminted = 0;
+          for (const rec of items) {
+            fileReminted += remintRecordUuids(rec);
           }
+          if (fileReminted > 0) {
+            reminted += fileReminted;
+            writeFileSync(recordPath, JSON.stringify(parsed, null, 2) + '\n');
+          }
+        } catch (e) {
+          console.error(`⚠️  could not re-mint UUID in ${recordPath}: ${e.message}`);
         }
-        if (touched) {
-          writeFileSync(testPath, JSON.stringify(parsed, null, 2) + '\n');
-        }
-      } catch (e) {
-        console.error(`⚠️  could not re-mint UUID in ${testPath}: ${e.message}`);
       }
     }
   }
   if (reminted > 0) {
-    starterTestsNote = `${reminted} starter test UUID(s) re-minted in metadata-optional/*/tests/*.json`;
+    starterTestsNote = `${reminted} starter test/suite UUID(s) re-minted in metadata-optional/*/{tests,test-suites}/*.json`;
   }
 }
 
@@ -379,7 +396,7 @@ Next steps:
   3. Build:    pnpm run build:packages
   4. First run? Branches + services: docs/template-docs/repo-setup.md
      and link into MJ:              docs/template-docs/linking-to-mj.md
-${isTemplate ? `  5. Release Fortress starters:   IT-${testIdPrefix}-* / REG-${testIdPrefix}-* prefixes and\n     world.${appSlug}.* refs updated; rename metadata-optional/*/tests/*-SAMPLE-0001.json\n     (or remove unused starters) before your first commit (test IDs are append-only once committed).` : ''}
+${isTemplate ? `  5. Release Fortress starters:   IT-${testIdPrefix}-* / REG-${testIdPrefix}-* prefixes and\n     world.records.${appSlug}.* refs updated; rename metadata-optional/*/tests/*-SAMPLE-0001.json\n     and metadata-optional/*/test-suites/*-integration.json (or remove unused starters)\n     before your first commit (test IDs are append-only once committed).` : ''}
 ${existingUuid ? '\nNOTE: the SchemaInfo UUID was preserved. If you changed the SCHEMA NAME and\nthe old schema was already pushed to a database, that database keeps the old\nrow — clean it up (or drop the dev schema) before re-syncing.' : '\nThe SchemaInfo UUID above is now pinned — never change it once pushed to any\ndatabase.'}
 You can re-run this script any time — Enter keeps current values.
 `);

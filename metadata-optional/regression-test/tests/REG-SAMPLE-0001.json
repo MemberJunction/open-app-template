@@ -5,7 +5,7 @@
     },
     "fields": {
       "Name": "REG-SAMPLE-0001",
-      "Description": "Starter UI regression test shaped for ComputerUseTestDriver: uses {{baseUrl}} and {{world.mj-sample-app.records.primary}} (zero hardcoded record IDs) against a placeholder record route. Unresolved placeholders fail fast before launching the browser. Note: this template ships only the Overview resource (SampleAppOverviewResourceComponent); replace the placeholder route/goal with a real app surface, and note that PlaywrightTestDriver and automatic world.* manifest loading are not yet shipped in the current MJ checkout.",
+      "Description": "Starter UI regression test shaped for ComputerUseTestDriver: uses {{baseUrl}} and {{world.records.mj-sample-app.primary}} (zero hardcoded record IDs) against a placeholder record route. Unresolved placeholders fail fast before launching the browser. Note: this template ships only the Overview resource (SampleAppOverviewResourceComponent); replace the placeholder route/goal with a real app surface, and note that PlaywrightTestDriver and automatic world.* manifest loading are not yet shipped in the current MJ checkout.",
       "TypeID": "@lookup:MJ: Test Types.Name=Computer Use",
       "Status": "Active",
       "Tags": [
@@ -15,8 +15,8 @@
         "computer-use"
       ],
       "InputDefinition": {
-        "goal": "Starting from the Sample App Overview surface (SampleAppOverviewResourceComponent), open the placeholder record route for seeded record {{world.mj-sample-app.records.primary}} and verify the detail view renders with populated fields and no console errors. Replace this placeholder route and goal with a real entity view when adopting the starter.",
-        "startUrl": "{{baseUrl}}/app/sample-app/records/{{world.mj-sample-app.records.primary}}",
+        "goal": "Starting from the Sample App Overview surface (SampleAppOverviewResourceComponent), open the placeholder record route for seeded record {{world.records.mj-sample-app.primary}} and verify the detail view renders with populated fields and no console errors. Replace this placeholder route and goal with a real entity view when adopting the starter.",
+        "startUrl": "{{baseUrl}}/app/sample-app/records/{{world.records.mj-sample-app.primary}}",
         "allowedDomains": [
           "localhost"
         ]
@@ -34,7 +34,7 @@
       "Configuration": {
         "testId": "REG-SAMPLE-0001",
         "worldManifestInput": "world-manifest.mj-sample-app.json",
-        "targetRecordRef": "{{world.mj-sample-app.records.primary}}",
+        "targetRecordRef": "{{world.records.mj-sample-app.primary}}",
         "headless": true,
         "maxSteps": 15,
         "maxExecutionTime": 180000,
