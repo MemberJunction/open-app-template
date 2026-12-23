@@ -37,7 +37,7 @@ pushed automatically by `mj sync push --dir=metadata` until you opt in.
 
 2. **Consume upstream `world-manifest.core-mj.json`, emit additive `world-manifest.<appSlug>.json`:**
    - The layer key `<appSlug>` is derived by stripping an optional leading `mj-`
-     prefix from `mj-app.json`'s `name` (e.g. `mj-sample-app` → `sample-app`).
+     prefix from `mj-app.json`'s `name` (e.g. `mj-<slug>` → `<slug>`).
      Keep `layer.appSlug`, the filename (`world-manifest.<appSlug>.json`), and
      the template namespace (`{{world.<appSlug>.records.<key>}}`) identical.
    - Input: `Configuration.worldManifestInput` points to the upstream layer
@@ -77,9 +77,10 @@ pushed automatically by `mj sync push --dir=metadata` until you opt in.
    or `"**/.*.json"` if you rename files with a leading dot) and add `"tests"`
    to `directoryOrder` in `metadata/.mj-sync.json`.
 2. Run `pnpm run init` (which re-mints each starter test's `primaryKey.ID` and
-   updates `IT-SAMPLE-` to your app prefix), then rename
-   `tests/IT-SAMPLE-0001.json` and update `worldManifestOutput` / entity names
-   to match your schema before your first commit.
+   updates the shipped integration-test ID prefix and `world.*` layer key to
+   your app), then rename the starter test file under `tests/` (`*-0001.json`)
+   and update `worldManifestOutput` / entity names to match your schema before
+   your first commit.
 3. Implement and register your `sample-app-security` check bundle (or switch to
    an upstream bundle like `rls-isolation` via `testing.checkModules`), and
    replace the sample `noGrant` / `rlsTenantB` descriptors with real targets from
@@ -88,9 +89,9 @@ pushed automatically by `mj sync push --dir=metadata` until you opt in.
 ## Removing Unused Optional Starters
 
 When initializing a new app from this template (`mj-app.json` `name` changes
-from `mj-sample-app` to your app id), `check:test-ids` exempts the shipped
-placeholder IDs (`IT-SAMPLE-0001` and `REG-SAMPLE-0001`) so you can safely
-remove unused optional starter directories right after `pnpm run init`:
+from the shipped template id to your app id), `check:test-ids` exempts the
+shipped template placeholder IDs so you can safely remove unused optional
+starter directories right after `pnpm run init`:
 
 ```sh
 rm -rf metadata-optional/integration-test

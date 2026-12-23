@@ -51,6 +51,20 @@ export const SCAN_DIRS = [
 export const TEST_ID_RE = /^(?:IT|REG|EVAL)-[A-Z0-9]+-\d{4,}$/;
 export const LEGACY_TEST_ID_RE = /^(?:T|IT)\d+$/;
 export const LEGAL_STATUSES = new Set(['Pending', 'Active', 'Disabled']);
+export const TEST_ID_NAME_SEPARATORS = [' - ', ' — ', '--', ':'];
+const LEADING_TEST_ID_RE = new RegExp(
+  `^([A-Za-z0-9_-]+?)(?:${TEST_ID_NAME_SEPARATORS.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}).*$`,
+);
+const BASE_FATAL_ERROR_CODES = new Set([
+  'UNRESOLVABLE_BASE_REF',
+  'BASE_LIST_ERROR',
+  'BASE_READ_ERROR',
+]);
+const BASE_CONTENT_ERROR_CODES = new Set([
+  'INVALID_CONFIGURATION',
+  'INVALID_RECORD_SHAPE',
+  'BASE_JSON_PARSE_ERROR',
+]);
 const GIT_MAX_BUFFER = Number(process.env.MJ_GIT_MAX_BUFFER) || 64 * 1024 * 1024;
 // Constructed from parts so init-template.mjs plain-text replacement does not
 // rewrite the guard script itself when initializing a new app from the template.
@@ -117,9 +131,9 @@ function resolveTestId(fields, config) {
   const rawName = nonEmptyString(fields.Name);
   if (!rawName) return null;
 
-  // Support names like "IT-SAMPLE-0001 — description" or "IT-SAMPLE-0001: description"
+  // Support the same separator set as nameMatchesTestId (' - ', ' — ', '--', ':')
   // while preserving arbitrary bad names so format validation catches them.
-  const leadingMatch = rawName.match(/^([A-Za-z0-9_-]+)(?:\s*(?:—|--|:)\s+.+)?$/);
+  const leadingMatch = rawName.match(LEADING_TEST_ID_RE);
   return leadingMatch ? leadingMatch[1] : rawName;
 }
 
@@ -128,12 +142,7 @@ function nameMatchesTestId(name, configTestId) {
   if (name === configTestId) return true;
   if (!name.startsWith(configTestId)) return false;
   const rest = name.slice(configTestId.length);
-  return (
-    rest.startsWith(' - ') ||
-    rest.startsWith(' — ') ||
-    rest.startsWith('--') ||
-    rest.startsWith(':')
-  );
+  return TEST_ID_NAME_SEPARATORS.some((sep) => rest.startsWith(sep));
 }
 
 function hasDocumentedLegacyAlias(config) {
@@ -567,13 +576,15 @@ export function checkTestIds({
   const absRoot = resolve(rootDir);
   const working = readWorkingTreeRecords(absRoot, scanDirs);
   const allErrors = [...working.errors];
+  const warnings = [];
 
   let baseRecords = null;
   let exemptTestIds = null;
+  let baseErrors = [];
   if (baseRef) {
     const base = readBaseRefRecords(absRoot, baseRef, scanDirs);
-    allErrors.push(...base.errors);
-    if (base.errors.every((e) => e.code !== 'UNRESOLVABLE_BASE_REF' && e.code !== 'BASE_LIST_ERROR')) {
+    baseErrors = base.errors;
+    if (base.errors.every((e) => !BASE_FATAL_ERROR_CODES.has(e.code))) {
       baseRecords = base.records;
       if (isTemplateInitTransition(absRoot, baseRef)) {
         exemptTestIds = TEMPLATE_PLACEHOLDER_IDS;
@@ -587,11 +598,40 @@ export function checkTestIds({
     allowLegacy,
     exemptTestIds,
   });
+
+  // Base-side content errors are downgraded to warnings only when the
+  // corresponding working-tree file exists and passes validation cleanly.
+  const baseComparisonCodes = new Set(['TEST_ID_DELETED', 'TEST_ID_RENAMED']);
+  const workingFiles = new Set(working.scannedFiles);
+  const workingInvalidFiles = new Set();
+  for (const err of working.errors) {
+    if (err.file) workingInvalidFiles.add(err.file);
+  }
+  for (const err of validation.errors) {
+    if (err.file && !baseComparisonCodes.has(err.code)) {
+      workingInvalidFiles.add(err.file);
+    }
+  }
+
+  for (const err of baseErrors) {
+    if (
+      BASE_CONTENT_ERROR_CODES.has(err.code) &&
+      err.file &&
+      workingFiles.has(err.file) &&
+      !workingInvalidFiles.has(err.file)
+    ) {
+      warnings.push(err);
+    } else {
+      allErrors.push(err);
+    }
+  }
+
   allErrors.push(...validation.errors);
 
   return {
     passed: allErrors.length === 0,
     errors: allErrors,
+    warnings,
     scannedFiles: working.scannedFiles,
     totalCount: validation.totalCount,
     uniqueCount: validation.uniqueCount,
@@ -648,6 +688,13 @@ function main() {
   }
 
   const result = checkTestIds(opts);
+
+  if (result.warnings.length > 0) {
+    console.warn(`${YELLOW}⚠ Test ID guard warnings (${result.warnings.length}):${NC}`);
+    for (const warn of result.warnings) {
+      console.warn(`  ${YELLOW}[${warn.code}]${NC} ${warn.message}`);
+    }
+  }
 
   if (!result.passed) {
     console.error(`${RED}✗ Test ID guard failed (${result.errors.length} issue(s)):${NC}`);

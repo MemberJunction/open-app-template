@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -436,4 +436,217 @@ test('enforces Configuration.testId consistency with Name and allows valid separ
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /TEST_ID_NAME_MISMATCH.*IT-ACME-0006/);
   assert.match(bad.stderr, /TEST_ID_NAME_MISMATCH.*IT-ACME-0007/);
+});
+
+test('resolves Name-only records using the unified separator set and detects deletions', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'metadata/tests/name-only.json', [
+    { primaryKey: { ID: '11111111-1111-4111-8111-111111111111' }, fields: { Name: 'IT-X-0001', Status: 'Active' } },
+    { primaryKey: { ID: '22222222-2222-4222-8222-222222222222' }, fields: { Name: 'IT-X-0002 - Dash title', Status: 'Active' } },
+    { primaryKey: { ID: '33333333-3333-4333-8333-333333333333' }, fields: { Name: 'IT-X-0003 — Em dash title', Status: 'Active' } },
+    { primaryKey: { ID: '44444444-4444-4444-8444-444444444444' }, fields: { Name: 'IT-X-0004--Double dash title', Status: 'Active' } },
+    { primaryKey: { ID: '55555555-5555-4555-8555-555555555555' }, fields: { Name: 'IT-X-0005: Colon title', Status: 'Active' } },
+    { primaryKey: { ID: '66666666-6666-4666-8666-666666666666' }, fields: { Name: 'IT-X-0006:Compact colon', Status: 'Active' } },
+  ]);
+
+  const ok = runGuard(['--root', dir]);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.match(ok.stdout, /6 unique test ID\(s\)/);
+
+  const baseSha = commitAll(dir, 'name-only base');
+
+  // Verify base extraction also uses the unified separator set (e.g. IT-X-0004--title).
+  writeTestFile(dir, 'metadata/tests/name-only.json', [
+    { primaryKey: { ID: '11111111-1111-4111-8111-111111111111' }, fields: { Name: 'IT-X-0001', Status: 'Active' } },
+    { primaryKey: { ID: '22222222-2222-4222-8222-222222222222' }, fields: { Name: 'IT-X-0002 - Dash title', Status: 'Active' } },
+    { primaryKey: { ID: '33333333-3333-4333-8333-333333333333' }, fields: { Name: 'IT-X-0003 — Em dash title', Status: 'Active' } },
+    { primaryKey: { ID: '55555555-5555-4555-8555-555555555555' }, fields: { Name: 'IT-X-0005: Colon title', Status: 'Active' } },
+    { primaryKey: { ID: '66666666-6666-4666-8666-666666666666' }, fields: { Name: 'IT-X-0006:Compact colon', Status: 'Active' } },
+  ]);
+
+  const deleted = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(deleted.status, 1);
+  assert.match(deleted.stderr, /TEST_ID_DELETED.*IT-X-0004/);
+
+  // Invalid separators must still fail format validation.
+  writeTestFile(dir, 'metadata/tests/name-only-bad.json', [
+    { primaryKey: { ID: '77777777-7777-4777-8777-777777777777' }, fields: { Name: 'IT-X-0007-single-dash', Status: 'Active' } },
+    { primaryKey: { ID: '88888888-8888-4888-8888-888888888888' }, fields: { Name: 'IT-X-0008—em-dash-no-spaces', Status: 'Active' } },
+    { primaryKey: { ID: '99999999-9999-4999-8999-999999999999' }, fields: { Name: 'IT-X-0009 missing separator', Status: 'Active' } },
+  ]);
+
+  const bad = runGuard(['--root', dir]);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /INVALID_TEST_ID_FORMAT.*IT-X-0007-single-dash/);
+  assert.match(bad.stderr, /INVALID_TEST_ID_FORMAT.*IT-X-0008—em-dash-no-spaces/);
+  assert.match(bad.stderr, /INVALID_TEST_ID_FORMAT.*IT-X-0009 missing separator/);
+});
+
+test('reports base-side content errors as warnings when working-tree files are valid, otherwise fails closed', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const parseFile = join(dir, 'metadata/tests/bad-json.json');
+  mkdirSync(dirname(parseFile), { recursive: true });
+  writeFileSync(parseFile, '{ not valid json\n');
+  writeTestFile(dir, 'metadata/tests/bad-shape.json', [
+    null,
+    makeRecord({ id: 'IT-ACME-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+  ]);
+  writeTestFile(dir, 'metadata/tests/bad-config.json', [
+    {
+      primaryKey: { ID: '22222222-2222-4222-8222-222222222222' },
+      fields: { Name: 'IT-ACME-0002', Status: 'Active', Configuration: '{bad-json' },
+    },
+  ]);
+  const baseSha = commitAll(dir, 'malformed base records');
+
+  // Fix all three files in working tree -> warnings only, exit 0.
+  writeTestFile(dir, 'metadata/tests/bad-json.json', [
+    makeRecord({ id: 'IT-ACME-0003', pk: '33333333-3333-4333-8333-333333333333' }),
+  ]);
+  writeTestFile(dir, 'metadata/tests/bad-shape.json', [
+    makeRecord({ id: 'IT-ACME-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+  ]);
+  writeTestFile(dir, 'metadata/tests/bad-config.json', [
+    makeRecord({ id: 'IT-ACME-0002', pk: '22222222-2222-4222-8222-222222222222' }),
+  ]);
+
+  const warned = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(warned.status, 0, warned.stdout + warned.stderr);
+  assert.match(warned.stderr, /warnings/i);
+  assert.match(warned.stderr, /\[BASE_JSON_PARSE_ERROR\]/);
+  assert.match(warned.stderr, /\[INVALID_RECORD_SHAPE\]/);
+  assert.match(warned.stderr, /\[INVALID_CONFIGURATION\]/);
+
+  // Deleting a file that had a base parse error must stay fatal (fail closed).
+  rmSync(parseFile);
+  const deletedMalformed = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(deletedMalformed.status, 1);
+  assert.match(deletedMalformed.stderr, /\[BASE_JSON_PARSE_ERROR\]/);
+
+  // Restoring bad-json.json but leaving bad-shape.json invalid must stay fatal.
+  writeTestFile(dir, 'metadata/tests/bad-json.json', [
+    makeRecord({ id: 'IT-ACME-0003', pk: '33333333-3333-4333-8333-333333333333' }),
+  ]);
+  writeTestFile(dir, 'metadata/tests/bad-shape.json', [
+    null,
+    makeRecord({ id: 'IT-ACME-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+  ]);
+  const stillInvalid = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(stillInvalid.status, 1);
+  assert.match(stillInvalid.stderr, /\[INVALID_RECORD_SHAPE\]/);
+});
+
+test('init-template.mjs leaves check-test-ids.spec.mjs untouched, rewrites world layer keys, and keeps guard specs green', (t) => {
+  if (process.env.CHECK_TEST_IDS_INSIDE_INIT_TEST === '1') {
+    t.skip('skipping nested init-template simulation');
+    return;
+  }
+
+  const cloneDir = makeTempRepo();
+  t.after(() => rmSync(cloneDir, { recursive: true, force: true }));
+
+  const trackedFiles = execFileSync('git', ['ls-files', '-z'], {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+  })
+    .split('\0')
+    .filter(Boolean);
+
+  for (const relPath of trackedFiles) {
+    const src = join(REPO_ROOT, relPath);
+    const dst = join(cloneDir, relPath);
+    mkdirSync(dirname(dst), { recursive: true });
+    cpSync(src, dst);
+  }
+
+  const baseSha = commitAll(cloneDir, 'template snapshot');
+  const specRelPath = '.github/scripts/__tests__/check-test-ids.spec.mjs';
+  const specBefore = readFileSync(join(cloneDir, specRelPath), 'utf8');
+
+  const initRes = spawnSync(
+    process.execPath,
+    [
+      'scripts/init-template.mjs',
+      '--name', 'mj-acme-crm',
+      '--display', 'Acme CRM',
+      '--description', 'Acme CRM application for MemberJunction',
+      '--first-party',
+      '--scope', '@acme/crm',
+      '--schema', '__mj_AcmeCrm',
+      '--prefix', 'Acme CRM',
+      '--repo', 'https://github.com/acme/mj-acme-crm',
+      '--publisher', 'Acme Corp',
+      '--email', 'dev@acme.com',
+      '--id-min', '10000001',
+      '--id-max', '10099999',
+      '--yes',
+    ],
+    { cwd: cloneDir, encoding: 'utf8' },
+  );
+  assert.equal(initRes.status, 0, initRes.stdout + initRes.stderr);
+  assert.match(initRes.stdout, /world\.acme-crm\.\* refs updated/);
+
+  // F-1: spec file must remain byte-for-byte identical after init.
+  const specAfter = readFileSync(join(cloneDir, specRelPath), 'utf8');
+  assert.equal(specAfter, specBefore);
+
+  // F-2: longest-first replacement preserves mj-acme-crm while rewriting sample-app -> acme-crm.
+  const appManifest = JSON.parse(readFileSync(join(cloneDir, 'mj-app.json'), 'utf8'));
+  assert.equal(appManifest.name, 'mj-acme-crm');
+
+  const worldManifest = JSON.parse(readFileSync(join(cloneDir, 'world-manifest.template.json'), 'utf8'));
+  assert.equal(worldManifest.layer.appSlug, 'acme-crm');
+  assert.deepEqual(worldManifest.securityExpectations.rlsTenantB.cannotAccessRecords, [
+    '{{world.acme-crm.records.primary}}',
+  ]);
+
+  const itRecords = JSON.parse(
+    readFileSync(join(cloneDir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json'), 'utf8'),
+  );
+  assert.equal(itRecords[0].fields.Configuration.testId, 'IT-MJACMECRM-0001');
+  assert.equal(itRecords[0].fields.Configuration.worldManifestOutput, 'world-manifest.acme-crm.json');
+  assert.equal(itRecords[0].fields.Configuration.checks[0].type, 'acme-crm-security');
+
+  const regRecords = JSON.parse(
+    readFileSync(join(cloneDir, 'metadata-optional/regression-test/tests/REG-SAMPLE-0001.json'), 'utf8'),
+  );
+  assert.equal(regRecords[0].fields.Configuration.testId, 'REG-MJACMECRM-0001');
+  assert.equal(regRecords[0].fields.Configuration.worldManifestInput, 'world-manifest.acme-crm.json');
+  assert.equal(regRecords[0].fields.Configuration.targetRecordRef, '{{world.acme-crm.records.primary}}');
+  assert.equal(
+    regRecords[0].fields.InputDefinition.startUrl,
+    '{{baseUrl}}/app/acme-crm/records/{{world.acme-crm.records.primary}}',
+  );
+
+  // F-2: starter READMEs must not be corrupted into false statements.
+  const itReadme = readFileSync(join(cloneDir, 'metadata-optional/integration-test/README.md'), 'utf8');
+  const regReadme = readFileSync(join(cloneDir, 'metadata-optional/regression-test/README.md'), 'utf8');
+  assert.match(itReadme, /mj-<slug>` → `<slug>/);
+  assert.match(regReadme, /mj-<slug>` →\s+`<slug>/);
+  assert.match(itReadme, /from the shipped template id to your app id/);
+  assert.match(regReadme, /from the shipped template id to your app id/);
+  assert.doesNotMatch(itReadme, /IT-MJACMECRM-0001\.json/);
+  assert.doesNotMatch(regReadme, /REG-MJACMECRM-0001\.json/);
+  assert.doesNotMatch(itReadme, /from `mj-acme-crm` to your app id/);
+  assert.doesNotMatch(regReadme, /from `mj-acme-crm` to your app id/);
+
+  // Guard passes against template base SHA after init.
+  const guardRes = runGuard(['--root', cloneDir, '--base', baseSha], cloneDir);
+  assert.equal(guardRes.status, 0, guardRes.stdout + guardRes.stderr);
+
+  // All guard specs pass inside the initialized clone.
+  const specFiles = readdirSync(join(cloneDir, '.github/scripts/__tests__'))
+    .filter((f) => f.endsWith('.spec.mjs'))
+    .sort()
+    .map((f) => join('.github/scripts/__tests__', f));
+  const testRes = spawnSync(process.execPath, ['--test', ...specFiles], {
+    cwd: cloneDir,
+    encoding: 'utf8',
+    env: { ...process.env, CHECK_TEST_IDS_INSIDE_INIT_TEST: '1' },
+  });
+  assert.equal(testRes.status, 0, testRes.stdout + testRes.stderr);
 });

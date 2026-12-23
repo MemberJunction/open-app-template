@@ -43,8 +43,8 @@ The target Release Fortress regression architecture uses a **dual-lane** model:
 - Reference seeded data from the persisted integration-test world DB using
   `{{world.*}}` template variables corresponding to the additive
   `world-manifest.<appSlug>.json` DAG (where `<appSlug>` strips an optional
-  leading `mj-` prefix from `mj-app.json`'s `name`, e.g. `mj-sample-app` →
-  `sample-app`, and matches `layer.appSlug`, the filename, and the template
+  leading `mj-` prefix from `mj-app.json`'s `name`, e.g. `mj-<slug>` →
+  `<slug>`, and matches `layer.appSlug`, the filename, and the template
   namespace):
   - Example: `{{world.sample-app.records.primary}}` corresponds to `records.primary`
     in `world-manifest.sample-app.json` (see
@@ -76,8 +76,9 @@ pnpm run check:test-ids
    or `"**/.*.json"` if you rename files with a leading dot) and add `"tests"`
    to `directoryOrder` in `metadata/.mj-sync.json`.
 2. Run `pnpm run init` (which re-mints each starter test's `primaryKey.ID` and
-   updates `REG-SAMPLE-` to your app prefix), then rename
-   `tests/REG-SAMPLE-0001.json` before your first commit.
+   updates the shipped regression-test ID prefix and `world.*` layer key to
+   your app), then rename the starter test file under `tests/` (`*-0001.json`)
+   before your first commit.
 3. Update `worldManifestInput`, `InputDefinition.startUrl`,
    `InputDefinition.goal`, `ExpectedOutcomes.judgeValidationCriteria`, and
    `{{world.*}}` references to match your app's real entities and views.
@@ -85,9 +86,9 @@ pnpm run check:test-ids
 ## Removing Unused Optional Starters
 
 When initializing a new app from this template (`mj-app.json` `name` changes
-from `mj-sample-app` to your app id), `check:test-ids` exempts the shipped
-placeholder IDs (`IT-SAMPLE-0001` and `REG-SAMPLE-0001`) so you can safely
-remove unused optional starter directories right after `pnpm run init`:
+from the shipped template id to your app id), `check:test-ids` exempts the
+shipped template placeholder IDs so you can safely remove unused optional
+starter directories right after `pnpm run init`:
 
 ```sh
 rm -rf metadata-optional/regression-test
