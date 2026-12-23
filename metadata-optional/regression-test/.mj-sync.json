@@ -1,0 +1,12 @@
+{
+  "entity": "MJ: Tests",
+  "filePattern": "tests/*.json",
+  "pull": {
+    "createNewFileIfNotFound": true,
+    "newFileName": "tests/regression-tests.json",
+    "appendRecordsToExistingFile": false,
+    "updateExistingRecords": true,
+    "ignoreNullFields": true,
+    "ignoreVirtualFields": true
+  }
+}

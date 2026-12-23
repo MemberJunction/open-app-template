@@ -1,0 +1,58 @@
+[
+  {
+    "primaryKey": {
+      "ID": "F9860CA4-24DE-49D7-AE3D-21888FFD3578"
+    },
+    "fields": {
+      "Name": "IT-SAMPLE-0001",
+      "Description": "Starter integration test: consumes upstream world-manifest.core-mj.json, seeds additive sample app world data with noTeardown: true on a throwaway certification DB, and verifies negative RLS/FLS checks for noGrant and rlsTenantB principals.",
+      "TypeID": "@lookup:MJ: Test Types.Name=Integration Test",
+      "Status": "Active",
+      "Tags": [
+        "release-fortress",
+        "integration-test",
+        "world-seed",
+        "security-rls-fls"
+      ],
+      "Configuration": {
+        "testId": "IT-SAMPLE-0001",
+        "driver": "IntegrationTestDriver",
+        "noTeardown": true,
+        "throwawayCertificationDbRequired": true,
+        "worldManifestInput": "world-manifest.core-mj.json",
+        "worldManifestOutput": "world-manifest.sample.json",
+        "securityChecks": {
+          "negativeChecks": [
+            {
+              "id": "noGrant-denied",
+              "principal": "noGrant",
+              "target": "sample_app.primary",
+              "operation": "read",
+              "expectedOutcome": "denied",
+              "description": "Verify a principal with no role grant cannot read or mutate sample app entities (FLS/entity permission negative check)."
+            },
+            {
+              "id": "rlsTenantB-isolated",
+              "principal": "rlsTenantB",
+              "target": "sample_app.primary",
+              "operation": "read",
+              "expectedOutcome": "empty_or_denied",
+              "description": "Verify a Tenant B principal cannot observe or mutate Tenant A records seeded in world-manifest.sample.json (RLS negative check)."
+            }
+          ]
+        }
+      },
+      "InputDefinition": {
+        "worldManifestPath": "world-manifest.core-mj.json",
+        "seedMode": "additive-no-teardown"
+      },
+      "ExpectedOutcomes": {
+        "worldManifestWritten": "world-manifest.sample.json",
+        "securityChecksPassed": [
+          "noGrant-denied",
+          "rlsTenantB-isolated"
+        ]
+      }
+    }
+  }
+]

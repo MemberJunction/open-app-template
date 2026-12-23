@@ -208,6 +208,7 @@ const idMax = await ask('id-max', 'Entity ID range MAX', (v) => /^\d+$/.test(v) 
 const repoUrl = repo.replace(/\.git$/, '');
 const repoName = repoUrl.split('/').pop();
 const pascal = pascalOf(name);
+const testIdPrefix = name.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
 const newPkgPrefix = pkgPrefixOfScope(scope);
 const schemaUuid = existingUuid ?? randomUUID().toUpperCase();
 
@@ -234,7 +235,13 @@ const pairs = [
   // Bare prefix text replaced only in template state (post-rename it can
   // collide with the display name); the quoted-colon config form is always safe.
   [`'${cur.prefix}: '`, `'${prefix}: '`],
-  ...(isTemplate ? [[cur.prefix, prefix], ['<Your App>', display]] : []),
+  ...(isTemplate ? [
+    [cur.prefix, prefix],
+    ['<Your App>', display],
+    ['IT-SAMPLE-', `IT-${testIdPrefix}-`],
+    ['REG-SAMPLE-', `REG-${testIdPrefix}-`],
+    ['EVAL-SAMPLE-', `EVAL-${testIdPrefix}-`],
+  ] : []),
 ];
 const seen = new Set();
 const replacements = pairs
@@ -324,6 +331,7 @@ Next steps:
   3. Build:    pnpm run build:packages
   4. First run? Branches + services: docs/template-docs/repo-setup.md
      and link into MJ:              docs/template-docs/linking-to-mj.md
+${isTemplate ? `  5. Release Fortress starters:   IT-${testIdPrefix}-* / REG-${testIdPrefix}-* prefixes updated; rename\n     metadata-optional/*/tests/*-SAMPLE-0001.json and update world.sample.* refs\n     before your first commit (test IDs are append-only once committed).` : ''}
 ${existingUuid ? '\nNOTE: the SchemaInfo UUID was preserved. If you changed the SCHEMA NAME and\nthe old schema was already pushed to a database, that database keeps the old\nrow — clean it up (or drop the dev schema) before re-syncing.' : '\nThe SchemaInfo UUID above is now pinned — never change it once pushed to any\ndatabase.'}
 You can re-run this script any time — Enter keeps current values.
 `);

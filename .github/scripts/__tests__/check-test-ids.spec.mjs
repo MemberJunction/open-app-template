@@ -1,0 +1,258 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = join(HERE, '..', '..', '..');
+const SCRIPT = join(HERE, '..', 'check-test-ids.mjs');
+
+function makeTempRepo() {
+  const dir = mkdtempSync(join(tmpdir(), 'check-test-ids-'));
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  execFileSync('git', ['config', 'user.email', 'test@test.com'], { cwd: dir });
+  execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
+  return dir;
+}
+
+function writeTestFile(root, relPath, records) {
+  const abs = join(root, relPath);
+  mkdirSync(dirname(abs), { recursive: true });
+  writeFileSync(abs, JSON.stringify(records, null, 2) + '\n');
+}
+
+function commitAll(dir, message) {
+  execFileSync('git', ['add', '-A'], { cwd: dir });
+  execFileSync('git', ['commit', '-q', '--allow-empty', '-m', message], { cwd: dir });
+  return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+}
+
+function runGuard(args = [], cwd = REPO_ROOT) {
+  return spawnSync(process.execPath, [SCRIPT, ...args], {
+    cwd,
+    encoding: 'utf8',
+  });
+}
+
+function makeRecord({ id, pk, status = 'Active', configuration = {} }) {
+  return {
+    primaryKey: { ID: pk },
+    fields: {
+      Name: id,
+      Status: status,
+      Configuration: {
+        testId: id,
+        ...configuration,
+      },
+    },
+  };
+}
+
+test('passes on the repository starter metadata', () => {
+  const res = runGuard(['--root', REPO_ROOT]);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  assert.match(res.stdout, /2 unique test ID\(s\)/);
+});
+
+test('passes cleanly when all scanned directories are missing', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const res = runGuard(['--root', dir]);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  assert.match(res.stdout, /0 unique test ID\(s\)/);
+});
+
+test('accepts valid IT, REG, and EVAL IDs and skips .mj-sync.json', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'metadata-optional/integration-test/.mj-sync.json', {
+    entity: 'MJ: Tests',
+    filePattern: 'tests/*.json',
+  });
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-ACME-0001.json', [
+    makeRecord({ id: 'IT-ACME-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+  ]);
+  writeTestFile(dir, 'metadata-optional/regression-test/tests/REG-ACME-0002.json', [
+    makeRecord({ id: 'REG-ACME-0002', pk: '22222222-2222-4222-8222-222222222222' }),
+  ]);
+  writeTestFile(dir, 'metadata/tests/.evals.json', [
+    makeRecord({ id: 'EVAL-ACME2-10001', pk: '33333333-3333-4333-8333-333333333333' }),
+  ]);
+
+  const res = runGuard(['--root', dir]);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  assert.match(res.stdout, /3 unique test ID\(s\)/);
+});
+
+test('fails on invalid test ID format', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/bad.json', [
+    makeRecord({ id: 'it-sample-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+    makeRecord({ id: 'IT-SAMPLE-12', pk: '22222222-2222-4222-8222-222222222222' }),
+    makeRecord({ id: 'UNIT-SAMPLE-0001', pk: '33333333-3333-4333-8333-333333333333' }),
+  ]);
+
+  const res = runGuard(['--root', dir]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /INVALID_TEST_ID_FORMAT.*it-sample-0001/);
+  assert.match(res.stderr, /INVALID_TEST_ID_FORMAT.*IT-SAMPLE-12/);
+  assert.match(res.stderr, /INVALID_TEST_ID_FORMAT.*UNIT-SAMPLE-0001/);
+});
+
+test('rejects legacy IDs by default and allows them with --allow-legacy or legacyAlias', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'metadata/tests/.legacy.json', [
+    makeRecord({ id: 'T123', pk: '11111111-1111-4111-8111-111111111111' }),
+    makeRecord({
+      id: 'IT45',
+      pk: '22222222-2222-4222-8222-222222222222',
+      configuration: { legacyAlias: 'IT-LEGACY-0045' },
+    }),
+  ]);
+
+  const strict = runGuard(['--root', dir]);
+  assert.equal(strict.status, 1);
+  assert.match(strict.stderr, /INVALID_TEST_ID_FORMAT.*T123/);
+  assert.doesNotMatch(strict.stderr, /INVALID_TEST_ID_FORMAT.*IT45/);
+
+  const allowed = runGuard(['--root', dir, '--allow-legacy']);
+  assert.equal(allowed.status, 0, allowed.stdout + allowed.stderr);
+});
+
+test('fails on duplicate test IDs across scanned directories', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    makeRecord({ id: 'IT-SAMPLE-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+  ]);
+  writeTestFile(dir, 'metadata/tests/.copy.json', [
+    makeRecord({ id: 'IT-SAMPLE-0001', pk: '22222222-2222-4222-8222-222222222222' }),
+  ]);
+
+  const res = runGuard(['--root', dir]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /DUPLICATE_TEST_ID/);
+  assert.match(res.stderr, /IT-SAMPLE-0001/);
+});
+
+test('fails when an existing test ID is deleted compared to --base', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    makeRecord({ id: 'IT-SAMPLE-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+  ]);
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0002.json', [
+    makeRecord({ id: 'IT-SAMPLE-0002', pk: '22222222-2222-4222-8222-222222222222' }),
+  ]);
+  const baseSha = commitAll(dir, 'base tests');
+
+  rmSync(join(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0002.json'));
+
+  const res = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /TEST_ID_DELETED/);
+  assert.match(res.stderr, /IT-SAMPLE-0002/);
+});
+
+test('fails when an existing test ID is renamed compared to --base', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'metadata-optional/regression-test/tests/REG-SAMPLE-0001.json', [
+    makeRecord({ id: 'REG-SAMPLE-0001', pk: 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA' }),
+  ]);
+  const baseSha = commitAll(dir, 'base regression test');
+
+  rmSync(join(dir, 'metadata-optional/regression-test/tests/REG-SAMPLE-0001.json'));
+  writeTestFile(dir, 'metadata-optional/regression-test/tests/REG-SAMPLE-0099.json', [
+    makeRecord({ id: 'REG-SAMPLE-0099', pk: 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA' }),
+  ]);
+
+  const res = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /TEST_ID_RENAMED/);
+  assert.match(res.stderr, /REG-SAMPLE-0001/);
+  assert.match(res.stderr, /REG-SAMPLE-0099/);
+});
+
+test('passes when an existing test is deprecated with non-empty deprecatedReason and optional supersededBy', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    makeRecord({ id: 'IT-SAMPLE-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+  ]);
+  const baseSha = commitAll(dir, 'base active test');
+
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    makeRecord({
+      id: 'IT-SAMPLE-0001',
+      pk: '11111111-1111-4111-8111-111111111111',
+      status: 'Deprecated',
+      configuration: {
+        deprecatedReason: 'Replaced by expanded multi-tenant RLS check.',
+        supersededBy: 'IT-SAMPLE-0002',
+      },
+    }),
+  ]);
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0002.json', [
+    makeRecord({ id: 'IT-SAMPLE-0002', pk: '22222222-2222-4222-8222-222222222222' }),
+  ]);
+
+  const res = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  assert.match(res.stdout, /2 unique test ID\(s\)/);
+});
+
+test('fails when a deprecated test omits or blanks Configuration.deprecatedReason', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    makeRecord({ id: 'IT-SAMPLE-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+  ]);
+  const baseSha = commitAll(dir, 'base active test');
+
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    makeRecord({
+      id: 'IT-SAMPLE-0001',
+      pk: '11111111-1111-4111-8111-111111111111',
+      status: 'Deprecated',
+      configuration: {
+        deprecatedReason: '   ',
+      },
+    }),
+  ]);
+
+  const res = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /DEPRECATED_MISSING_REASON/);
+  assert.match(res.stderr, /IT-SAMPLE-0001/);
+
+  // Also fails without --base
+  const standalone = runGuard(['--root', dir]);
+  assert.equal(standalone.status, 1);
+  assert.match(standalone.stderr, /DEPRECATED_MISSING_REASON/);
+});
+
+test('fails closed when --base ref cannot be resolved', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  commitAll(dir, 'init');
+
+  const res = runGuard(['--root', dir, '--base', 'refs/heads/does-not-exist']);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /UNRESOLVABLE_BASE_REF/);
+  assert.doesNotMatch(res.stderr, /node:internal/);
+});

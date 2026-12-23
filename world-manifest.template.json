@@ -1,0 +1,65 @@
+{
+  "$comment": "Additive OpenApp DAG world-manifest contract template. Copy to world-manifest.<appSlug>.json when emitting integration-test world state from a throwaway certification DB (noTeardown: true). Template expressions like {{world.sample.records.primary}} resolve to records.primary in the sample layer's manifest. Never commit live credentials or transient secrets.",
+  "layer": {
+    "appSlug": "sample-app",
+    "version": "0.0.0",
+    "gitSha": "0000000000000000000000000000000000000000",
+    "hasNewCommitsSincePriorEdge": true,
+    "dependsOn": [
+      "core-mj"
+    ]
+  },
+  "identities": {
+    "admin": {
+      "email": "admin@example.test",
+      "role": "Developer"
+    },
+    "standardUser": {
+      "email": "user@example.test",
+      "role": "UI"
+    },
+    "noGrant": {
+      "email": "nogrant@example.test",
+      "role": "NoGrant"
+    },
+    "rlsTenantB": {
+      "email": "tenant-b@example.test",
+      "role": "TenantB"
+    }
+  },
+  "records": {
+    "primary": "<UUID-written-by-IT-SAMPLE-0001>"
+  },
+  "securityExpectations": {
+    "noGrant": {
+      "deniedEntities": [
+        "Sample App: Items"
+      ],
+      "deniedOperations": [
+        "create",
+        "read",
+        "update",
+        "delete"
+      ]
+    },
+    "rlsTenantB": {
+      "isolatedEntities": [
+        "Sample App: Items"
+      ],
+      "cannotAccessRecords": [
+        "{{world.sample.records.primary}}"
+      ]
+    }
+  },
+  "uiCoverageMap": {
+    "routes": [
+      {
+        "navItem": "Overview",
+        "driverClass": "SampleAppOverviewResource",
+        "regressionTestIds": [
+          "REG-SAMPLE-0001"
+        ]
+      }
+    ]
+  }
+}

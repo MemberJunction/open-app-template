@@ -1,0 +1,57 @@
+[
+  {
+    "primaryKey": {
+      "ID": "0B051E74-A406-474C-A3CF-887F1E20EEB5"
+    },
+    "fields": {
+      "Name": "REG-SAMPLE-0001",
+      "Description": "Starter UI regression test: opens the seeded primary record via {{world.sample.records.primary}} from the persisted integration-test world DB (zero hardcoded record IDs) and verifies dual-lane ComputerUse + PlaywrightTestDriver readiness.",
+      "TypeID": "@lookup:MJ: Test Types.Name=Computer Use",
+      "Status": "Active",
+      "Tags": [
+        "release-fortress",
+        "regression-test",
+        "ui-regression",
+        "dual-lane"
+      ],
+      "Configuration": {
+        "testId": "REG-SAMPLE-0001",
+        "driver": "PlaywrightTestDriver",
+        "lane": "script",
+        "dualLane": {
+          "scriptLaneDriver": "PlaywrightTestDriver",
+          "computerUseDriver": "ComputerUse",
+          "mode": "script-first-with-computer-use-fallback"
+        },
+        "worldManifestInput": "world-manifest.sample.json",
+        "targetRecordRef": "{{world.sample.records.primary}}",
+        "steps": [
+          {
+            "action": "navigate",
+            "target": "/app/sample-app/records/{{world.sample.records.primary}}",
+            "description": "Open the primary seeded record using the world manifest template variable."
+          },
+          {
+            "action": "assertVisible",
+            "target": "[data-testid=\"sample-record-detail\"]",
+            "description": "Confirm the detail surface renders for the seeded record without hardcoded IDs."
+          }
+        ],
+        "accessibility": {
+          "axeCore": true
+        },
+        "visualCheck": {
+          "enabled": true
+        }
+      },
+      "InputDefinition": {
+        "recordId": "{{world.sample.records.primary}}"
+      },
+      "ExpectedOutcomes": {
+        "recordLoaded": "{{world.sample.records.primary}}",
+        "zeroConsoleErrors": true,
+        "axeViolations": 0
+      }
+    }
+  }
+]

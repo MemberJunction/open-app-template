@@ -82,6 +82,16 @@ jobs:
       - name: CI guard specs
         run: node --test .github/scripts/__tests__/*.spec.mjs
 
+      # Append-only test ID guard (format, uniqueness, deprecation reason, and immutability vs PR base).
+      - name: Check append-only test IDs
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -n "${{ github.base_ref }}" ]; then
+            git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+            node ./.github/scripts/check-test-ids.mjs --base "origin/${{ github.base_ref }}"
+          else
+            node ./.github/scripts/check-test-ids.mjs
+          fi
+
       # PRs into next (and next itself) build against MJ next and the sibling apps' next, from
       # source, in one generated pnpm workspace; release PRs and lts/* lines install the committed
       # lockfile, i.e. the published versions. See .github/actions/ci-install/action.yml.

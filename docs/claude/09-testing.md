@@ -44,6 +44,71 @@ describe('MyClass', () => {
 - Report results honestly: pass/fail/skip counts, and what wasn't run.
 
 
+## Release Fortress & Append-Only Test IDs
+
+This template ships optional Release Fortress metadata starters under
+`metadata-optional/` so new Open Apps start with durable, cross-layer
+integration and UI regression contracts without polluting `metadata/` until
+you opt in:
+
+- [`metadata-optional/integration-test/`](../../metadata-optional/integration-test/README.md) — `MJ: Tests` starter (`IntegrationTestDriver`, `IT-SAMPLE-0001`) with `noTeardown: true` and `noGrant` / `rlsTenantB` negative RLS/FLS checks.
+- [`metadata-optional/regression-test/`](../../metadata-optional/regression-test/README.md) — `MJ: Tests` starter (`PlaywrightTestDriver` script lane + `ComputerUse` lane, `REG-SAMPLE-0001`) consuming `{{world.sample.records.primary}}` with zero hardcoded record IDs.
+- [`world-manifest.template.json`](../../world-manifest.template.json) — additive OpenApp DAG world-manifest contract.
+
+### Universal Append-Only Test IDs
+
+Every integration, regression, and eval test uses a permanent, uppercase ID
+matching `^(?:IT|REG|EVAL)-[A-Z0-9]+-\d{4,}$`:
+
+- `IT-<APP>-NNNN` — Integration tests (Pillar 2: DB, resolvers, RLS/FLS, world seed)
+- `REG-<APP>-NNNN` — UI regression tests (Pillar 4: Playwright script lane + Computer Use)
+- `EVAL-<APP>-NNNN` — Evaluation tests
+
+**Never delete, rename, or reuse an existing test ID.** Retire an obsolete test
+by keeping its record and transitioning it to:
+
+```json
+{
+  "Status": "Deprecated",
+  "Configuration": {
+    "deprecatedReason": "Replaced by expanded multi-tenant RLS check.",
+    "supersededBy": "IT-SAMPLE-0002"
+  }
+}
+```
+
+`Configuration.deprecatedReason` is required whenever `Status` is
+`"Deprecated"`; `Configuration.supersededBy` is optional (when set, it must be
+a valid test ID).
+
+### `noTeardown` World Data & `world-manifest.json` Contract
+
+- Integration tests run against a **throwaway certification database** with
+  `Configuration.noTeardown: true` so seeded records persist for downstream
+  OpenApps and UI regression tests. Never set `noTeardown: true` against a
+  shared or production database.
+- Each layer consumes its upstream manifest (`world-manifest.core-mj.json` or a
+  dependency app's manifest) and emits an additive
+  `world-manifest.<appSlug>.json` matching
+  [`world-manifest.template.json`](../../world-manifest.template.json):
+  - `layer`: `{ appSlug, version, gitSha, hasNewCommitsSincePriorEdge, dependsOn }`
+  - `identities`: principals used for standard and negative security checks (`admin`, `standardUser`, `noGrant`, `rlsTenantB`)
+  - `records`: logical keys mapping to seeded UUIDs (referenced in regression tests via `{{world.<app>.records.<key>}}`, never hardcoded)
+  - `securityExpectations`: expected denials / tenant isolation invariants
+  - `uiCoverageMap`: Explorer routes / `DriverClass` entries mapped to `REG-*` IDs
+
+### Enforcing With `check:test-ids`
+
+```sh
+pnpm run check:test-ids                                          # format, uniqueness, deprecation reason
+node ./.github/scripts/check-test-ids.mjs --base origin/next     # also block deleted/renamed IDs vs base
+node ./.github/scripts/check-test-ids.mjs --allow-legacy         # opt-in for legacy T<N> / IT<N> IDs
+```
+
+`check:test-ids` scans `metadata-optional/integration-test/`,
+`metadata-optional/regression-test/`, and `metadata/tests/` (skipping missing
+directories cleanly) and runs automatically in `.github/workflows/build.yml`.
+
 ## MJ's deep-dive guides
 
 - [`guides/ANGULAR_TESTING_GUIDE.md`](https://github.com/MemberJunction/MJ/blob/next/guides/ANGULAR_TESTING_GUIDE.md) — testing Angular components the way MJ does
