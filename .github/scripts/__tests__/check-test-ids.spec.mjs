@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -541,8 +541,20 @@ test('reports base-side content errors as warnings when working-tree files are v
 });
 
 test('init-template.mjs leaves check-test-ids.spec.mjs untouched, rewrites world layer keys, and keeps guard specs green', (t) => {
-  if (process.env.CHECK_TEST_IDS_INSIDE_INIT_TEST === '1') {
-    t.skip('skipping nested init-template simulation');
+  const manifestPath = join(REPO_ROOT, 'mj-app.json');
+  const itStarterPath = join(REPO_ROOT, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json');
+  const regStarterPath = join(REPO_ROOT, 'metadata-optional/regression-test/tests/REG-SAMPLE-0001.json');
+  if (!existsSync(manifestPath)) {
+    t.skip('mj-app.json not found; skipping template-only init-template.mjs regression test');
+    return;
+  }
+  const repoManifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  if (repoManifest.name !== 'mj-sample-app') {
+    t.skip(`repo already initialized as "${repoManifest.name}" (expected "mj-sample-app")`);
+    return;
+  }
+  if (!existsSync(itStarterPath) || !existsSync(regStarterPath)) {
+    t.skip('starter test files IT-SAMPLE-0001.json / REG-SAMPLE-0001.json not present');
     return;
   }
 
@@ -646,7 +658,6 @@ test('init-template.mjs leaves check-test-ids.spec.mjs untouched, rewrites world
   const testRes = spawnSync(process.execPath, ['--test', ...specFiles], {
     cwd: cloneDir,
     encoding: 'utf8',
-    env: { ...process.env, CHECK_TEST_IDS_INSIDE_INIT_TEST: '1' },
   });
   assert.equal(testRes.status, 0, testRes.stdout + testRes.stderr);
 });

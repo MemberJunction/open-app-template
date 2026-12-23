@@ -68,7 +68,7 @@ matching `^(?:IT|REG|EVAL)-[A-Z0-9]+-\d{4,}$`:
 `deleteRecord: { delete: true }` directive.** Per `CK_Test_Status`, legal
 `MJ: Tests` `Status` values are only `"Pending"`, `"Active"`, and `"Disabled"`
 (note: `"Deprecated"` is **not** a legal DB status and is rejected by
-`check:test-ids` — this corrects the earlier Cycle 1 brief). Retire an obsolete
+`check:test-ids`). Retire an obsolete
 test by keeping its record and transitioning it to:
 
 ```json
