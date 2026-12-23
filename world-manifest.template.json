@@ -1,5 +1,5 @@
 {
-  "$comment": "Additive OpenApp DAG world-manifest contract template. Copy to world-manifest.<appSlug>.json when emitting integration-test world state from a throwaway certification DB (noTeardown: true). Template expressions like {{world.sample.records.primary}} resolve to records.primary in the sample layer's manifest. Never commit live credentials or transient secrets.",
+  "$comment": "Additive OpenApp DAG world-manifest contract template. The layer key <appSlug> is derived by stripping an optional leading 'mj-' prefix from mj-app.json's 'name' (e.g. 'mj-sample-app' -> 'sample-app'). Keep layer.appSlug, filename (world-manifest.<appSlug>.json), and template namespace ({{world.<appSlug>.records.<key>}}) identical. Copy to world-manifest.<appSlug>.json when emitting integration-test world state from a throwaway certification DB (noTeardown: true). Never commit live credentials or transient secrets.",
   "layer": {
     "appSlug": "sample-app",
     "version": "0.0.0",
@@ -47,7 +47,7 @@
         "Sample App: Items"
       ],
       "cannotAccessRecords": [
-        "{{world.sample.records.primary}}"
+        "{{world.sample-app.records.primary}}"
       ]
     }
   },

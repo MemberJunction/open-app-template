@@ -301,3 +301,139 @@ test('fails closed when --base ref cannot be resolved', (t) => {
   assert.match(res.stderr, /UNRESOLVABLE_BASE_REF/);
   assert.doesNotMatch(res.stderr, /node:internal/);
 });
+
+test('exempts shipped template placeholders during mj-sample-app init transition', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'mj-app.json', { name: 'mj-sample-app' });
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    makeRecord({ id: 'IT-SAMPLE-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+  ]);
+  writeTestFile(dir, 'metadata-optional/regression-test/tests/REG-SAMPLE-0001.json', [
+    makeRecord({ id: 'REG-SAMPLE-0001', pk: '22222222-2222-4222-8222-222222222222' }),
+  ]);
+  const baseSha = commitAll(dir, 'template baseline');
+
+  // Simulate init-template.mjs renaming the app and replacing/removing placeholders
+  writeTestFile(dir, 'mj-app.json', { name: 'acme-crm' });
+  rmSync(join(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json'));
+  rmSync(join(dir, 'metadata-optional/regression-test/tests/REG-SAMPLE-0001.json'));
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-ACMECRM-0001.json', [
+    makeRecord({ id: 'IT-ACMECRM-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+  ]);
+
+  const res = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  assert.match(res.stdout, /1 unique test ID\(s\)/);
+});
+
+test('still fails on deletion after init transition (non-template base)', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'mj-app.json', { name: 'acme-crm' });
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    makeRecord({ id: 'IT-SAMPLE-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+  ]);
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-ACMECRM-0001.json', [
+    makeRecord({ id: 'IT-ACMECRM-0001', pk: '22222222-2222-4222-8222-222222222222' }),
+  ]);
+  const baseSha = commitAll(dir, 'post-init baseline');
+
+  rmSync(join(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json'));
+  rmSync(join(dir, 'metadata-optional/integration-test/tests/IT-ACMECRM-0001.json'));
+
+  const res = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /TEST_ID_DELETED.*IT-SAMPLE-0001/);
+  assert.match(res.stderr, /TEST_ID_DELETED.*IT-ACMECRM-0001/);
+});
+
+test('still fails when deleting a non-placeholder test during init transition', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'mj-app.json', { name: 'mj-sample-app' });
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    makeRecord({ id: 'IT-SAMPLE-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+  ]);
+  writeTestFile(dir, 'metadata/tests/IT-CUSTOM-0001.json', [
+    makeRecord({ id: 'IT-CUSTOM-0001', pk: '33333333-3333-4333-8333-333333333333' }),
+  ]);
+  const baseSha = commitAll(dir, 'template with custom test');
+
+  writeTestFile(dir, 'mj-app.json', { name: 'acme-crm' });
+  rmSync(join(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json'));
+  rmSync(join(dir, 'metadata/tests/IT-CUSTOM-0001.json'));
+
+  const res = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(res.status, 1);
+  assert.doesNotMatch(res.stderr, /IT-SAMPLE-0001/);
+  assert.match(res.stderr, /TEST_ID_DELETED.*IT-CUSTOM-0001/);
+});
+
+test('detects deletion of a test stored under a non-ASCII filename', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const relPath = 'metadata/tests/.IT-X-0001 — é.json';
+  writeTestFile(dir, relPath, [
+    makeRecord({ id: 'IT-X-0001', pk: '44444444-4444-4444-8444-444444444444' }),
+  ]);
+  const baseSha = commitAll(dir, 'non-ascii filename test');
+
+  rmSync(join(dir, relPath));
+
+  const res = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /TEST_ID_DELETED/);
+  assert.match(res.stderr, /IT-X-0001/);
+});
+
+test('enforces Configuration.testId consistency with Name and allows valid separators', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'metadata/tests/valid.json', [
+    {
+      primaryKey: { ID: '11111111-1111-4111-8111-111111111111' },
+      fields: { Name: 'IT-ACME-0001', Status: 'Active', Configuration: { testId: 'IT-ACME-0001' } },
+    },
+    {
+      primaryKey: { ID: '22222222-2222-4222-8222-222222222222' },
+      fields: { Name: 'IT-ACME-0002 - Dash title', Status: 'Active', Configuration: { testId: 'IT-ACME-0002' } },
+    },
+    {
+      primaryKey: { ID: '33333333-3333-4333-8333-333333333333' },
+      fields: { Name: 'IT-ACME-0003 — Em dash title', Status: 'Active', Configuration: { testId: 'IT-ACME-0003' } },
+    },
+    {
+      primaryKey: { ID: '44444444-4444-4444-8444-444444444444' },
+      fields: { Name: 'IT-ACME-0004--Double dash', Status: 'Active', Configuration: { testId: 'IT-ACME-0004' } },
+    },
+    {
+      primaryKey: { ID: '55555555-5555-4555-8555-555555555555' },
+      fields: { Name: 'IT-ACME-0005: Colon title', Status: 'Active', Configuration: { testId: 'IT-ACME-0005' } },
+    },
+  ]);
+
+  const ok = runGuard(['--root', dir]);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+
+  writeTestFile(dir, 'metadata/tests/mismatch.json', [
+    {
+      primaryKey: { ID: '66666666-6666-4666-8666-666666666666' },
+      fields: { Name: 'IT-ACME-0099: Wrong prefix', Status: 'Active', Configuration: { testId: 'IT-ACME-0006' } },
+    },
+    {
+      primaryKey: { ID: '77777777-7777-4777-8777-777777777777' },
+      fields: { Name: 'IT-ACME-0007 missing separator', Status: 'Active', Configuration: { testId: 'IT-ACME-0007' } },
+    },
+  ]);
+
+  const bad = runGuard(['--root', dir]);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /TEST_ID_NAME_MISMATCH.*IT-ACME-0006/);
+  assert.match(bad.stderr, /TEST_ID_NAME_MISMATCH.*IT-ACME-0007/);
+});

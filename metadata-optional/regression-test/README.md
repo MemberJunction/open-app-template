@@ -11,17 +11,17 @@ lives under `metadata-optional/` so it is **not** pushed automatically by
 > `ExpectedOutcomes.judgeValidationCriteria`, and `Configuration.oracles`.
 >
 > - **Not yet shipped in MJ:** A standalone `PlaywrightTestDriver` script lane
->   and automatic `world-manifest.<app>.json` variable loading for
+>   and automatic `world-manifest.<appSlug>.json` variable loading for
 >   `{{world.*}}` placeholders are **planned** Release Fortress capabilities and
 >   do not exist in the current MJ checkout.
 > - **Fail-fast behavior:** Because `startUrl` and `goal` contain `{{baseUrl}}`
->   and `{{world.sample.records.primary}}`, `ComputerUseTestDriver`'s unresolved
+>   and `{{world.sample-app.records.primary}}`, `ComputerUseTestDriver`'s unresolved
 >   placeholder guard stops the run with an explicit error naming the missing
 >   variables unless you supply them via test/suite variables or
 >   `MJ_TEST_VAR_*` env vars.
 > - **Placeholder route:** This template only ships the `Overview` resource
 >   (`SampleAppOverviewResourceComponent`). The route
->   `/app/sample-app/records/{{world.sample.records.primary}}` is a placeholder
+>   `/app/sample-app/records/{{world.sample-app.records.primary}}` is a placeholder
 >   to replace with your app's real route/entity view when adopting the starter.
 
 ## Planned Dual-Lane Execution Model
@@ -42,9 +42,12 @@ The target Release Fortress regression architecture uses a **dual-lane** model:
 - **Never hardcode record UUIDs, emails, or tenant IDs** in regression tests.
 - Reference seeded data from the persisted integration-test world DB using
   `{{world.*}}` template variables corresponding to the additive
-  `world-manifest.<app>.json` DAG:
-  - Example: `{{world.sample.records.primary}}` corresponds to `records.primary`
-    in the `sample` layer's manifest (see
+  `world-manifest.<appSlug>.json` DAG (where `<appSlug>` strips an optional
+  leading `mj-` prefix from `mj-app.json`'s `name`, e.g. `mj-sample-app` →
+  `sample-app`, and matches `layer.appSlug`, the filename, and the template
+  namespace):
+  - Example: `{{world.sample-app.records.primary}}` corresponds to `records.primary`
+    in `world-manifest.sample-app.json` (see
     [`../../world-manifest.template.json`](../../world-manifest.template.json)).
 - Until automatic manifest loading ships, pass values via TestingFramework
   variables (`--var`) or `MJ_TEST_VAR_*` env vars.
@@ -64,12 +67,32 @@ pnpm run check:test-ids
 
 ## Adopting This Starter
 
-1. Copy or enable `metadata-optional/regression-test/` (sync explicitly via
-   `mj sync push --dir=metadata-optional/regression-test`, or move its test
-   definitions into `metadata/tests/`).
+1. Sync explicitly via `mj sync push --dir=metadata-optional/regression-test`
+   (the root `.mj-sync.json` sets `"directoryOrder": ["tests"]`, and
+   `tests/.mj-sync.json` declares `entity: "MJ: Tests"`, `filePattern: "*.json"`,
+   `pull.filter`, and `pull.lookupFields.TypeID`). If you instead move the test
+   definitions into `metadata/tests/`, you must also create an entity
+   `metadata/tests/.mj-sync.json` with a matching `filePattern` (e.g. `"*.json"`,
+   or `"**/.*.json"` if you rename files with a leading dot) and add `"tests"`
+   to `directoryOrder` in `metadata/.mj-sync.json`.
 2. Run `pnpm run init` (which re-mints each starter test's `primaryKey.ID` and
    updates `REG-SAMPLE-` to your app prefix), then rename
    `tests/REG-SAMPLE-0001.json` before your first commit.
 3. Update `worldManifestInput`, `InputDefinition.startUrl`,
    `InputDefinition.goal`, `ExpectedOutcomes.judgeValidationCriteria`, and
    `{{world.*}}` references to match your app's real entities and views.
+
+## Removing Unused Optional Starters
+
+When initializing a new app from this template (`mj-app.json` `name` changes
+from `mj-sample-app` to your app id), `check:test-ids` exempts the shipped
+placeholder IDs (`IT-SAMPLE-0001` and `REG-SAMPLE-0001`) so you can safely
+remove unused optional starter directories right after `pnpm run init`:
+
+```sh
+rm -rf metadata-optional/regression-test
+```
+
+After that initial transition commit, all test IDs are strictly append-only —
+retire obsolete tests with `Status: "Disabled"` and
+`Configuration.deprecatedReason` instead of deleting them.

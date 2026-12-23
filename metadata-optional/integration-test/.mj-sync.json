@@ -1,12 +1,9 @@
 {
-  "entity": "MJ: Tests",
-  "filePattern": "tests/*.json",
-  "pull": {
-    "createNewFileIfNotFound": true,
-    "newFileName": "tests/integration-tests.json",
-    "appendRecordsToExistingFile": false,
-    "updateExistingRecords": true,
-    "ignoreNullFields": true,
-    "ignoreVirtualFields": true
-  }
+  "version": "1.0.0",
+  "push": {
+    "autoCreateMissingRecords": true
+  },
+  "directoryOrder": [
+    "tests"
+  ]
 }

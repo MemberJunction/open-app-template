@@ -52,7 +52,7 @@ integration and UI regression contracts without polluting `metadata/` until
 you opt in:
 
 - [`metadata-optional/integration-test/`](../../metadata-optional/integration-test/README.md) — `MJ: Tests` starter (`IntegrationTestDriver`, `IT-SAMPLE-0001`) declaring placeholder check bundle `sample-app-security` (fails loudly until registered via `testing.checkModules`; `noTeardown` / `worldManifest*` / `securityChecks.negativeChecks` are forward-looking descriptors not yet executed by current MJ drivers).
-- [`metadata-optional/regression-test/`](../../metadata-optional/regression-test/README.md) — `MJ: Tests` starter (`ComputerUseTestDriver`, `REG-SAMPLE-0001`) using `InputDefinition.goal`/`startUrl` with `{{baseUrl}}` and `{{world.sample.records.primary}}` (placeholder route; standalone `PlaywrightTestDriver` and automatic `world.*` resolution are not yet shipped in the current MJ checkout).
+- [`metadata-optional/regression-test/`](../../metadata-optional/regression-test/README.md) — `MJ: Tests` starter (`ComputerUseTestDriver`, `REG-SAMPLE-0001`) using `InputDefinition.goal`/`startUrl` with `{{baseUrl}}` and `{{world.sample-app.records.primary}}` (placeholder route; standalone `PlaywrightTestDriver` and automatic `world.*` resolution are not yet shipped in the current MJ checkout).
 - [`world-manifest.template.json`](../../world-manifest.template.json) — additive OpenApp DAG world-manifest contract.
 
 ### Universal Append-Only Test IDs
@@ -97,7 +97,7 @@ optional (when set, it must be a valid test ID).
   [`world-manifest.template.json`](../../world-manifest.template.json):
   - `layer`: `{ appSlug, version, gitSha, hasNewCommitsSincePriorEdge, dependsOn }`
   - `identities`: principals used for standard and negative security checks (`admin`, `standardUser`, `noGrant`, `rlsTenantB`)
-  - `records`: logical keys mapping to seeded UUIDs (referenced in regression tests via `{{world.<app>.records.<key>}}`, never hardcoded)
+  - `records`: logical keys mapping to seeded UUIDs (referenced in regression tests via `{{world.<appSlug>.records.<key>}}`, never hardcoded, where `<appSlug>` strips an optional leading `mj-` from `mj-app.json`'s `name` — e.g. `mj-sample-app` → `sample-app` — and matches `layer.appSlug` and the manifest filename)
   - `securityExpectations`: expected denials / tenant isolation invariants
   - `uiCoverageMap`: Explorer routes / `DriverClass` entries mapped to `REG-*` IDs
 

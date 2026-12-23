@@ -371,7 +371,7 @@ Next steps:
   3. Build:    pnpm run build:packages
   4. First run? Branches + services: docs/template-docs/repo-setup.md
      and link into MJ:              docs/template-docs/linking-to-mj.md
-${isTemplate ? `  5. Release Fortress starters:   IT-${testIdPrefix}-* / REG-${testIdPrefix}-* prefixes updated; rename\n     metadata-optional/*/tests/*-SAMPLE-0001.json and update world.sample.* refs\n     before your first commit (test IDs are append-only once committed).` : ''}
+${isTemplate ? `  5. Release Fortress starters:   IT-${testIdPrefix}-* / REG-${testIdPrefix}-* prefixes updated; rename\n     metadata-optional/*/tests/*-SAMPLE-0001.json and update world.sample-app.* refs\n     before your first commit (test IDs are append-only once committed).` : ''}
 ${existingUuid ? '\nNOTE: the SchemaInfo UUID was preserved. If you changed the SCHEMA NAME and\nthe old schema was already pushed to a database, that database keeps the old\nrow — clean it up (or drop the dev schema) before re-syncing.' : '\nThe SchemaInfo UUID above is now pinned — never change it once pushed to any\ndatabase.'}
 You can re-run this script any time — Enter keeps current values.
 `);

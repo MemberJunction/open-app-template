@@ -52,6 +52,13 @@ export const TEST_ID_RE = /^(?:IT|REG|EVAL)-[A-Z0-9]+-\d{4,}$/;
 export const LEGACY_TEST_ID_RE = /^(?:T|IT)\d+$/;
 export const LEGAL_STATUSES = new Set(['Pending', 'Active', 'Disabled']);
 const GIT_MAX_BUFFER = Number(process.env.MJ_GIT_MAX_BUFFER) || 64 * 1024 * 1024;
+// Constructed from parts so init-template.mjs plain-text replacement does not
+// rewrite the guard script itself when initializing a new app from the template.
+const TEMPLATE_APP_NAME = ['mj', 'sample', 'app'].join('-');
+const TEMPLATE_PLACEHOLDER_IDS = new Set([
+  ['IT', 'SAMPLE', '0001'].join('-'),
+  ['REG', 'SAMPLE', '0001'].join('-'),
+]);
 
 function isRecordObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -116,6 +123,19 @@ function resolveTestId(fields, config) {
   return leadingMatch ? leadingMatch[1] : rawName;
 }
 
+function nameMatchesTestId(name, configTestId) {
+  if (!name) return false;
+  if (name === configTestId) return true;
+  if (!name.startsWith(configTestId)) return false;
+  const rest = name.slice(configTestId.length);
+  return (
+    rest.startsWith(' - ') ||
+    rest.startsWith(' — ') ||
+    rest.startsWith('--') ||
+    rest.startsWith(':')
+  );
+}
+
 function hasDocumentedLegacyAlias(config) {
   return Boolean(nonEmptyString(config.legacyAlias) ?? nonEmptyString(config.legacyId));
 }
@@ -171,6 +191,8 @@ export function extractTestRecords(parsed, filePath) {
     }
 
     const testId = resolveTestId(fields, config);
+    const configTestId = nonEmptyString(config.testId);
+    const name = nonEmptyString(fields.Name);
     const primaryKeyId = isRecordObject(item.primaryKey)
       ? nonEmptyString(item.primaryKey.ID)
       : nonEmptyString(item.ID);
@@ -191,6 +213,8 @@ export function extractTestRecords(parsed, filePath) {
       index,
       label,
       testId,
+      configTestId,
+      name,
       primaryKeyId,
       status,
       hasDeleteRecord,
@@ -263,6 +287,38 @@ function readWorkingTreeRecords(rootDir, scanDirs = SCAN_DIRS) {
   return { records, errors, scannedFiles };
 }
 
+function readJsonFromBaseRef(rootDir, baseRef, relPath) {
+  try {
+    const raw = execFileSync('git', ['show', `${baseRef}:${relPath}`], {
+      cwd: rootDir,
+      encoding: 'utf8',
+      maxBuffer: GIT_MAX_BUFFER,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function readJsonFileSafe(absPath) {
+  if (!existsSync(absPath)) return null;
+  try {
+    return JSON.parse(readFileSync(absPath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function isTemplateInitTransition(rootDir, baseRef) {
+  if (!baseRef) return false;
+  const baseManifest = readJsonFromBaseRef(rootDir, baseRef, 'mj-app.json');
+  const currentManifest = readJsonFileSafe(join(rootDir, 'mj-app.json'));
+  const baseName = nonEmptyString(baseManifest?.name);
+  const currentName = nonEmptyString(currentManifest?.name);
+  return baseName === TEMPLATE_APP_NAME && currentName !== null && currentName !== TEMPLATE_APP_NAME;
+}
+
 function readBaseRefRecords(rootDir, baseRef, scanDirs = SCAN_DIRS) {
   const errors = [];
   const records = [];
@@ -288,7 +344,7 @@ function readBaseRefRecords(rootDir, baseRef, scanDirs = SCAN_DIRS) {
   try {
     const out = execFileSync(
       'git',
-      ['ls-tree', '-r', '--name-only', baseRef, '--', ...scanDirs],
+      ['ls-tree', '-z', '-r', '--name-only', baseRef, '--', ...scanDirs],
       {
         cwd: rootDir,
         encoding: 'utf8',
@@ -297,9 +353,8 @@ function readBaseRefRecords(rootDir, baseRef, scanDirs = SCAN_DIRS) {
       },
     );
     listedFiles = out
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line && line.endsWith('.json') && basename(line) !== '.mj-sync.json')
+      .split('\0')
+      .filter((line) => line.length > 0 && line.endsWith('.json') && basename(line) !== '.mj-sync.json')
       .sort();
   } catch (err) {
     const detail = err.stderr?.toString().trim() || err.message;
@@ -357,6 +412,7 @@ export function validateTestRecords({
   currentRecords,
   baseRecords = null,
   allowLegacy = false,
+  exemptTestIds = null,
 }) {
   const errors = [];
   const byId = new Map();
@@ -390,6 +446,15 @@ export function validateTestRecords({
         file: rec.file,
         testId: rec.testId,
         message: `${rec.label}: invalid test ID '${rec.testId}' (expected ^(?:IT|REG|EVAL)-[A-Z0-9]+-\\d{4,}$, or legacy T\\d+/IT\\d+ with --allow-legacy or Configuration.legacyAlias)`,
+      });
+    }
+
+    if (rec.configTestId && !nameMatchesTestId(rec.name, rec.configTestId)) {
+      errors.push({
+        code: 'TEST_ID_NAME_MISMATCH',
+        file: rec.file,
+        testId: rec.configTestId,
+        message: `${rec.label}: fields.Name '${rec.name ?? ''}' does not match Configuration.testId '${rec.configTestId}' (must equal it or start with it followed by ' - ', ' — ', '--', or ':')`,
       });
     }
 
@@ -458,6 +523,7 @@ export function validateTestRecords({
       seenBaseIds.add(baseRec.testId);
 
       if (byId.has(baseRec.testId)) continue;
+      if (exemptTestIds?.has(baseRec.testId)) continue;
 
       const pkMatch = baseRec.primaryKeyId
         ? currentByPk.get(baseRec.primaryKeyId.toUpperCase())
@@ -503,11 +569,15 @@ export function checkTestIds({
   const allErrors = [...working.errors];
 
   let baseRecords = null;
+  let exemptTestIds = null;
   if (baseRef) {
     const base = readBaseRefRecords(absRoot, baseRef, scanDirs);
     allErrors.push(...base.errors);
     if (base.errors.every((e) => e.code !== 'UNRESOLVABLE_BASE_REF' && e.code !== 'BASE_LIST_ERROR')) {
       baseRecords = base.records;
+      if (isTemplateInitTransition(absRoot, baseRef)) {
+        exemptTestIds = TEMPLATE_PLACEHOLDER_IDS;
+      }
     }
   }
 
@@ -515,6 +585,7 @@ export function checkTestIds({
     currentRecords: working.records,
     baseRecords,
     allowLegacy,
+    exemptTestIds,
   });
   allErrors.push(...validation.errors);
 
