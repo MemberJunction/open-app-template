@@ -122,8 +122,20 @@ test('repository mj-app.json certification block, shipped suite, template manife
     encoding: 'utf8',
   });
   assert.equal(res.status, 0, res.stdout + res.stderr);
+});
 
-  const appManifest = JSON.parse(readFileSync(join(REPO_ROOT, 'mj-app.json'), 'utf8'));
+test('template repository mj-app.json and world-manifest.template.json carry expected starter defaults', (t) => {
+  const manifestPath = join(REPO_ROOT, 'mj-app.json');
+  if (!existsSync(manifestPath)) {
+    t.skip('mj-app.json not found; skipping template-only starter assertion test');
+    return;
+  }
+  const appManifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  if (appManifest.name !== 'mj-sample-app') {
+    t.skip(`repo already initialized as "${appManifest.name}" (expected "mj-sample-app")`);
+    return;
+  }
+
   const worldManifest = JSON.parse(readFileSync(join(REPO_ROOT, 'world-manifest.template.json'), 'utf8'));
   assert.ok(APP_SLUG_RE.test(appManifest.name));
   assert.equal(worldManifest.SchemaVersion, 1);
@@ -264,6 +276,72 @@ test('validateWorldManifest rejects non-UUID, non-RFC-4122, and nil UUIDs on Use
       `expected INVALID_RECORD_ID for ${JSON.stringify(badId)}`,
     );
   }
+});
+
+test('validateWorldManifest allows non-UUID non-empty Ids on Scratch records while rejecting empty/non-boolean Scratch (F-7)', () => {
+  for (const scratchId of ['scratch-record-1', NIL_UUID, 'not-a-uuid']) {
+    const res = validateWorldManifest(
+      makeManifest({
+        Records: {
+          'mj-acme-crm.scratch': {
+            Entity: 'Acme CRM: Items',
+            Id: scratchId,
+            AppSlug: 'mj-acme-crm',
+            Scratch: true,
+          },
+        },
+      }),
+    );
+    assert.equal(res.passed, true, `expected Scratch Id ${JSON.stringify(scratchId)} to pass`);
+  }
+
+  for (const emptyId of ['', '   ', null]) {
+    const res = validateWorldManifest(
+      makeManifest({
+        Records: {
+          'mj-acme-crm.scratch': {
+            Entity: 'Acme CRM: Items',
+            Id: emptyId,
+            AppSlug: 'mj-acme-crm',
+            Scratch: true,
+          },
+        },
+      }),
+    );
+    assert.equal(res.passed, false, `expected Scratch Id ${JSON.stringify(emptyId)} to fail`);
+    assert.ok(res.errors.some((e) => e.code === 'INVALID_RECORD_ID'));
+  }
+
+  const nonScratch = validateWorldManifest(
+    makeManifest({
+      Records: {
+        'mj-acme-crm.primary': {
+          Entity: 'Acme CRM: Items',
+          Id: 'scratch-record-1',
+          AppSlug: 'mj-acme-crm',
+          Scratch: false,
+        },
+      },
+    }),
+  );
+  assert.equal(nonScratch.passed, false);
+  assert.ok(nonScratch.errors.some((e) => e.code === 'INVALID_RECORD_ID'));
+
+  const badScratchFlag = validateWorldManifest(
+    makeManifest({
+      Records: {
+        'mj-acme-crm.scratch': {
+          Entity: 'Acme CRM: Items',
+          Id: 'scratch-record-1',
+          AppSlug: 'mj-acme-crm',
+          Scratch: 'true',
+        },
+      },
+    }),
+  );
+  assert.equal(badScratchFlag.passed, false);
+  assert.ok(badScratchFlag.errors.some((e) => e.code === 'INVALID_RECORD_SCRATCH'));
+  assert.ok(badScratchFlag.errors.some((e) => e.code === 'INVALID_RECORD_ID'));
 });
 
 test('validateWorldTemplateRefs accepts MJ namespaces, walks sub-fields case-insensitively, and rejects invalid refs (F-9)', () => {

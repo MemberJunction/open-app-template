@@ -17,7 +17,8 @@
  *      Pass `--reject-zero-sha` for live emitted manifests to reject all-zero SHAs.
  *   4. Full MJ WorldManifest v1 structural conformance: `SchemaVersion: 1`,
  *      `Layer`, `Identities` (valid non-nil RFC-4122 UUID `UserId`), `Records`
- *      (valid non-nil RFC-4122 UUID `Id`), `SecurityExpectations[]`,
+ *      (valid non-nil RFC-4122 UUID `Id` for canonical non-scratch records;
+ *      non-empty string when `Scratch` is `true`), `SecurityExpectations[]`,
  *      `UiCoverageMap[]`, optional `Layers[]`, and ISO-8601 `GeneratedAt`.
  *   5. `{{world.*}}` template references across tests (and manifest strings)
  *      use only MJ's supported top-level namespaces (`identities`, `records`,
@@ -520,10 +521,21 @@ export function validateWorldManifest(
       if (!isNonEmptyString(entry.Entity)) {
         errors.push({ code: 'INVALID_RECORD_ENTITY', message: `${prefix}.Entity must be a non-empty string` });
       }
-      if (!isNonEmptyString(entry.Id) || !isValidNonNilRfc4122Uuid(entry.Id)) {
+      const isScratch = entry.Scratch === true;
+      if (entry.Scratch !== undefined && typeof entry.Scratch !== 'boolean') {
+        errors.push({ code: 'INVALID_RECORD_SCRATCH', message: `${prefix}.Scratch must be a boolean` });
+      }
+      if (isScratch) {
+        if (!isNonEmptyString(entry.Id)) {
+          errors.push({
+            code: 'INVALID_RECORD_ID',
+            message: `${prefix}.Id must be a non-empty string`,
+          });
+        }
+      } else if (!isNonEmptyString(entry.Id) || !isValidNonNilRfc4122Uuid(entry.Id)) {
         errors.push({
           code: 'INVALID_RECORD_ID',
-          message: `${prefix}.Id must be a valid non-nil RFC-4122 UUID`,
+          message: `${prefix}.Id must be a valid non-nil RFC-4122 UUID for canonical (non-scratch) records`,
         });
       }
       if (typeof entry.AppSlug !== 'string' || !APP_SLUG_RE.test(entry.AppSlug)) {
@@ -534,9 +546,6 @@ export function validateWorldManifest(
       }
       if (entry.CreatedByTestId !== undefined && !isNonEmptyString(entry.CreatedByTestId)) {
         errors.push({ code: 'INVALID_RECORD_TEST_ID', message: `${prefix}.CreatedByTestId must be a non-empty string` });
-      }
-      if (entry.Scratch !== undefined && typeof entry.Scratch !== 'boolean') {
-        errors.push({ code: 'INVALID_RECORD_SCRATCH', message: `${prefix}.Scratch must be a boolean` });
       }
       if (entry.KeyFields !== undefined) {
         if (!isPlainObject(entry.KeyFields)) {
