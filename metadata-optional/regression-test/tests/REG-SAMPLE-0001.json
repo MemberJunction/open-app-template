@@ -5,52 +5,69 @@
     },
     "fields": {
       "Name": "REG-SAMPLE-0001",
-      "Description": "Starter UI regression test: opens the seeded primary record via {{world.sample.records.primary}} from the persisted integration-test world DB (zero hardcoded record IDs) and verifies dual-lane ComputerUse + PlaywrightTestDriver readiness.",
+      "Description": "Starter UI regression test shaped for ComputerUseTestDriver: uses {{baseUrl}} and {{world.sample.records.primary}} (zero hardcoded record IDs) against a placeholder record route. Unresolved placeholders fail fast before launching the browser. Note: this template ships only the Overview resource (SampleAppOverviewResourceComponent); replace the placeholder route/goal with a real app surface, and note that PlaywrightTestDriver and automatic world.* manifest loading are not yet shipped in the current MJ checkout.",
       "TypeID": "@lookup:MJ: Test Types.Name=Computer Use",
       "Status": "Active",
       "Tags": [
         "release-fortress",
         "regression-test",
         "ui-regression",
-        "dual-lane"
+        "computer-use"
       ],
-      "Configuration": {
-        "testId": "REG-SAMPLE-0001",
-        "driver": "PlaywrightTestDriver",
-        "lane": "script",
-        "dualLane": {
-          "scriptLaneDriver": "PlaywrightTestDriver",
-          "computerUseDriver": "ComputerUse",
-          "mode": "script-first-with-computer-use-fallback"
-        },
-        "worldManifestInput": "world-manifest.sample.json",
-        "targetRecordRef": "{{world.sample.records.primary}}",
-        "steps": [
-          {
-            "action": "navigate",
-            "target": "/app/sample-app/records/{{world.sample.records.primary}}",
-            "description": "Open the primary seeded record using the world manifest template variable."
-          },
-          {
-            "action": "assertVisible",
-            "target": "[data-testid=\"sample-record-detail\"]",
-            "description": "Confirm the detail surface renders for the seeded record without hardcoded IDs."
-          }
-        ],
-        "accessibility": {
-          "axeCore": true
-        },
-        "visualCheck": {
-          "enabled": true
-        }
-      },
       "InputDefinition": {
-        "recordId": "{{world.sample.records.primary}}"
+        "goal": "Starting from the Sample App Overview surface (SampleAppOverviewResourceComponent), open the placeholder record route for seeded record {{world.sample.records.primary}} and verify the detail view renders with populated fields and no console errors. Replace this placeholder route and goal with a real entity view when adopting the starter.",
+        "startUrl": "{{baseUrl}}/app/sample-app/records/{{world.sample.records.primary}}",
+        "allowedDomains": [
+          "localhost"
+        ]
       },
       "ExpectedOutcomes": {
-        "recordLoaded": "{{world.sample.records.primary}}",
-        "zeroConsoleErrors": true,
-        "axeViolations": 0
+        "goalCompleted": true,
+        "finalUrlPattern": "{{baseUrl}}",
+        "minConfidence": 0.7,
+        "maxSteps": 15,
+        "judgeValidationCriteria": [
+          "The placeholder detail view for the target record renders with populated fields (replace with real app assertions when adopting the starter)",
+          "No unhandled error state or blank screen is visible"
+        ]
+      },
+      "Configuration": {
+        "testId": "REG-SAMPLE-0001",
+        "worldManifestInput": "world-manifest.sample.json",
+        "targetRecordRef": "{{world.sample.records.primary}}",
+        "headless": true,
+        "maxSteps": 15,
+        "maxExecutionTime": 180000,
+        "viewportWidth": 1280,
+        "viewportHeight": 720,
+        "oracles": [
+          {
+            "type": "goal-completion",
+            "weight": 0.5,
+            "config": {
+              "minConfidence": 0.7
+            }
+          },
+          {
+            "type": "step-count",
+            "weight": 0.3,
+            "config": {
+              "maxSteps": 15
+            }
+          },
+          {
+            "type": "url-match",
+            "weight": 0.2,
+            "config": {
+              "pattern": "{{baseUrl}}"
+            }
+          }
+        ],
+        "scoringWeights": {
+          "goal-completion": 0.5,
+          "step-count": 0.3,
+          "url-match": 0.2
+        }
       }
     }
   }

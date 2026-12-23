@@ -51,8 +51,8 @@ This template ships optional Release Fortress metadata starters under
 integration and UI regression contracts without polluting `metadata/` until
 you opt in:
 
-- [`metadata-optional/integration-test/`](../../metadata-optional/integration-test/README.md) — `MJ: Tests` starter (`IntegrationTestDriver`, `IT-SAMPLE-0001`) with `noTeardown: true` and `noGrant` / `rlsTenantB` negative RLS/FLS checks.
-- [`metadata-optional/regression-test/`](../../metadata-optional/regression-test/README.md) — `MJ: Tests` starter (`PlaywrightTestDriver` script lane + `ComputerUse` lane, `REG-SAMPLE-0001`) consuming `{{world.sample.records.primary}}` with zero hardcoded record IDs.
+- [`metadata-optional/integration-test/`](../../metadata-optional/integration-test/README.md) — `MJ: Tests` starter (`IntegrationTestDriver`, `IT-SAMPLE-0001`) declaring placeholder check bundle `sample-app-security` (fails loudly until registered via `testing.checkModules`; `noTeardown` / `worldManifest*` / `securityChecks.negativeChecks` are forward-looking descriptors not yet executed by current MJ drivers).
+- [`metadata-optional/regression-test/`](../../metadata-optional/regression-test/README.md) — `MJ: Tests` starter (`ComputerUseTestDriver`, `REG-SAMPLE-0001`) using `InputDefinition.goal`/`startUrl` with `{{baseUrl}}` and `{{world.sample.records.primary}}` (placeholder route; standalone `PlaywrightTestDriver` and automatic `world.*` resolution are not yet shipped in the current MJ checkout).
 - [`world-manifest.template.json`](../../world-manifest.template.json) — additive OpenApp DAG world-manifest contract.
 
 ### Universal Append-Only Test IDs
@@ -61,15 +61,19 @@ Every integration, regression, and eval test uses a permanent, uppercase ID
 matching `^(?:IT|REG|EVAL)-[A-Z0-9]+-\d{4,}$`:
 
 - `IT-<APP>-NNNN` — Integration tests (Pillar 2: DB, resolvers, RLS/FLS, world seed)
-- `REG-<APP>-NNNN` — UI regression tests (Pillar 4: Playwright script lane + Computer Use)
+- `REG-<APP>-NNNN` — UI regression tests (Pillar 4: Computer Use today; Playwright script lane planned)
 - `EVAL-<APP>-NNNN` — Evaluation tests
 
-**Never delete, rename, or reuse an existing test ID.** Retire an obsolete test
-by keeping its record and transitioning it to:
+**Never delete, rename, reuse an existing test ID, or commit `mj-sync`'s
+`deleteRecord: { delete: true }` directive.** Per `CK_Test_Status`, legal
+`MJ: Tests` `Status` values are only `"Pending"`, `"Active"`, and `"Disabled"`
+(note: `"Deprecated"` is **not** a legal DB status and is rejected by
+`check:test-ids` — this corrects the earlier Cycle 1 brief). Retire an obsolete
+test by keeping its record and transitioning it to:
 
 ```json
 {
-  "Status": "Deprecated",
+  "Status": "Disabled",
   "Configuration": {
     "deprecatedReason": "Replaced by expanded multi-tenant RLS check.",
     "supersededBy": "IT-SAMPLE-0002"
@@ -77,9 +81,9 @@ by keeping its record and transitioning it to:
 }
 ```
 
-`Configuration.deprecatedReason` is required whenever `Status` is
-`"Deprecated"`; `Configuration.supersededBy` is optional (when set, it must be
-a valid test ID).
+`Configuration.deprecatedReason` is required whenever `Status` is `"Disabled"`
+(or when `Configuration.deprecated` is `true`); `Configuration.supersededBy` is
+optional (when set, it must be a valid test ID).
 
 ### `noTeardown` World Data & `world-manifest.json` Contract
 
@@ -100,7 +104,7 @@ a valid test ID).
 ### Enforcing With `check:test-ids`
 
 ```sh
-pnpm run check:test-ids                                          # format, uniqueness, deprecation reason
+pnpm run check:test-ids                                          # format, uniqueness, legal status, retirement reason, deleteRecord
 node ./.github/scripts/check-test-ids.mjs --base origin/next     # also block deleted/renamed IDs vs base
 node ./.github/scripts/check-test-ids.mjs --allow-legacy         # opt-in for legacy T<N> / IT<N> IDs
 ```

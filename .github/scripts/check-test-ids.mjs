@@ -14,12 +14,16 @@
  *      (legacy T\d+ / IT\d+ allowed only with --allow-legacy or a documented
  *      Configuration.legacyAlias / Configuration.legacyId string).
  *   2. Global uniqueness across all scanned JSON files (no duplicate IDs).
- *   3. Deprecation rule: Status === "Deprecated" requires a non-empty
+ *   3. Status & retirement rule: MJ: Tests CK_Test_Status allows only
+ *      'Pending', 'Active', or 'Disabled' (rejects 'Deprecated' and other
+ *      illegal statuses). Retiring a test requires Status === "Disabled" (or
+ *      Configuration.deprecated === true) with a non-empty
  *      Configuration.deprecatedReason (optional Configuration.supersededBy
  *      must be a valid non-empty test ID when supplied).
- *   4. Append-only immutability when --base <ref> is supplied: fails closed
- *      if any existing test ID present at <ref> is deleted or renamed in the
- *      working tree. Missing scan directories pass cleanly.
+ *   4. Append-only immutability: rejects any record carrying mj-sync's
+ *      deleteRecord directive (with or without --base). When --base <ref> is
+ *      supplied, compares against <ref> and fails closed if any existing test
+ *      ID was deleted or renamed. Missing scan directories pass cleanly.
  *
  * Usage:
  *   node ./.github/scripts/check-test-ids.mjs
@@ -46,6 +50,7 @@ export const SCAN_DIRS = [
 
 export const TEST_ID_RE = /^(?:IT|REG|EVAL)-[A-Z0-9]+-\d{4,}$/;
 export const LEGACY_TEST_ID_RE = /^(?:T|IT)\d+$/;
+export const LEGAL_STATUSES = new Set(['Pending', 'Active', 'Disabled']);
 const GIT_MAX_BUFFER = Number(process.env.MJ_GIT_MAX_BUFFER) || 64 * 1024 * 1024;
 
 function isRecordObject(value) {
@@ -177,6 +182,10 @@ export function extractTestRecords(parsed, filePath) {
         ? config.supersededBy.trim()
         : '';
 
+    const hasDeleteRecord =
+      item.deleteRecord === true ||
+      (isRecordObject(item.deleteRecord) && item.deleteRecord.delete === true);
+
     records.push({
       file: filePath,
       index,
@@ -184,6 +193,8 @@ export function extractTestRecords(parsed, filePath) {
       testId,
       primaryKeyId,
       status,
+      hasDeleteRecord,
+      isDeprecatedFlag: config.deprecated === true,
       deprecatedReason,
       supersededBy,
       hasSupersededByField: config.supersededBy !== undefined && config.supersededBy !== null,
@@ -352,12 +363,24 @@ export function validateTestRecords({
   const currentByPk = new Map();
 
   for (const rec of currentRecords) {
-    if (!rec.testId) {
+    if (rec.hasDeleteRecord) {
+      const idLabel = rec.testId ?? rec.primaryKeyId ?? 'unknown';
       errors.push({
-        code: 'MISSING_TEST_ID',
+        code: 'TEST_ID_DELETED',
         file: rec.file,
-        message: `${rec.label}: missing test ID (expected fields.Configuration.testId or fields.Name)`,
+        ...(rec.testId ? { testId: rec.testId } : {}),
+        message: `${rec.label}: record '${idLabel}' uses mj-sync deleteRecord directive. Test IDs are append-only — remove deleteRecord and retire the test with Status: "Disabled" and Configuration.deprecatedReason (plus optional Configuration.supersededBy) instead.`,
       });
+    }
+
+    if (!rec.testId) {
+      if (!rec.hasDeleteRecord) {
+        errors.push({
+          code: 'MISSING_TEST_ID',
+          file: rec.file,
+          message: `${rec.label}: missing test ID (expected fields.Configuration.testId or fields.Name)`,
+        });
+      }
       continue;
     }
 
@@ -378,13 +401,22 @@ export function validateTestRecords({
       currentByPk.set(rec.primaryKeyId.toUpperCase(), rec);
     }
 
-    if (rec.status === 'Deprecated') {
+    if (rec.status !== '' && !LEGAL_STATUSES.has(rec.status)) {
+      errors.push({
+        code: 'INVALID_STATUS',
+        file: rec.file,
+        testId: rec.testId,
+        message: `${rec.label}: invalid Status '${rec.status}' on '${rec.testId}'. MJ: Tests CK_Test_Status allows only 'Pending', 'Active', or 'Disabled'. Retire obsolete tests with Status: "Disabled" and a non-empty Configuration.deprecatedReason.`,
+      });
+    }
+
+    if (rec.status === 'Disabled' || rec.isDeprecatedFlag) {
       if (!rec.deprecatedReason) {
         errors.push({
           code: 'DEPRECATED_MISSING_REASON',
           file: rec.file,
           testId: rec.testId,
-          message: `${rec.label}: deprecated test '${rec.testId}' must provide a non-empty Configuration.deprecatedReason`,
+          message: `${rec.label}: retired/disabled test '${rec.testId}' (Status: "${rec.status || 'Active'}") must provide a non-empty Configuration.deprecatedReason`,
         });
       }
       if (rec.hasSupersededByField) {
@@ -436,14 +468,14 @@ export function validateTestRecords({
           code: 'TEST_ID_RENAMED',
           file: pkMatch.file,
           testId: baseRec.testId,
-          message: `Test ID '${baseRec.testId}' (from base ${baseRec.file}) was renamed to '${pkMatch.testId}' in ${pkMatch.file}. Test IDs are append-only — keep '${baseRec.testId}' and mark it Status: "Deprecated" with Configuration.deprecatedReason (and optional Configuration.supersededBy).`,
+          message: `Test ID '${baseRec.testId}' (from base ${baseRec.file}) was renamed to '${pkMatch.testId}' in ${pkMatch.file}. Test IDs are append-only — keep '${baseRec.testId}' and mark it Status: "Disabled" with Configuration.deprecatedReason (and optional Configuration.supersededBy).`,
         });
       } else {
         errors.push({
           code: 'TEST_ID_DELETED',
           file: baseRec.file,
           testId: baseRec.testId,
-          message: `Test ID '${baseRec.testId}' (from base ${baseRec.file}) was deleted. Test IDs are append-only — restore '${baseRec.testId}' and mark it Status: "Deprecated" with Configuration.deprecatedReason instead of deleting it.`,
+          message: `Test ID '${baseRec.testId}' (from base ${baseRec.file}) was deleted. Test IDs are append-only — restore '${baseRec.testId}' and mark it Status: "Disabled" with Configuration.deprecatedReason instead of deleting it.`,
         });
       }
     }

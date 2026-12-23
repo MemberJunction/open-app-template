@@ -303,6 +303,46 @@ if (appRecordPath) {
   }
 }
 
+// ---------- starter MJ: Tests records (metadata-optional/*/tests/*.json) ----
+// Same collision rule as MJ: Applications above: every derived app must get its
+// own MJ: Tests primaryKey.ID UUIDs so syncing into a shared additive OpenApp
+// certification DB never overwrites another app's records. Re-mint only when
+// initializing from template state; preserve IDs on subsequent re-runs.
+let starterTestsNote = null;
+const OPTIONAL_META_DIR = 'metadata-optional';
+if (isTemplate && existsSync(OPTIONAL_META_DIR)) {
+  let reminted = 0;
+  for (const sub of readdirSync(OPTIONAL_META_DIR)) {
+    const testsDir = `${OPTIONAL_META_DIR}/${sub}/tests`;
+    if (!existsSync(testsDir) || !statSync(testsDir).isDirectory()) continue;
+    for (const file of readdirSync(testsDir)) {
+      if (!file.endsWith('.json') || file === '.mj-sync.json') continue;
+      const testPath = `${testsDir}/${file}`;
+      try {
+        const parsed = JSON.parse(readFileSync(testPath, 'utf8'));
+        const items = Array.isArray(parsed) ? parsed : [parsed];
+        let touched = false;
+        for (const rec of items) {
+          if (rec && typeof rec === 'object' && rec.primaryKey && typeof rec.primaryKey === 'object' && 'ID' in rec.primaryKey) {
+            rec.primaryKey.ID = randomUUID().toUpperCase();
+            delete rec.sync;                       // checksum is stale once the ID moves
+            reminted++;
+            touched = true;
+          }
+        }
+        if (touched) {
+          writeFileSync(testPath, JSON.stringify(parsed, null, 2) + '\n');
+        }
+      } catch (e) {
+        console.error(`⚠️  could not re-mint UUID in ${testPath}: ${e.message}`);
+      }
+    }
+  }
+  if (reminted > 0) {
+    starterTestsNote = `${reminted} starter test UUID(s) re-minted in metadata-optional/*/tests/*.json`;
+  }
+}
+
 // ---------- authoritative JSON writes ----------------------------------------
 const m2 = JSON.parse(readFileSync('mj-app.json', 'utf8'));
 m2.name = name; m2.displayName = display; m2.description = description;
@@ -323,7 +363,7 @@ writeFileSync(SCHEMA_INFO, JSON.stringify([{
 }], null, 2) + '\n');
 
 console.log(`
-✅ Done — ${changed} file(s) rewritten; ${SCHEMA_INFO} ${existingUuid ? 'updated (UUID kept)' : 'activated (new pinned UUID)'}.${appRecordNote ? `\n   Application record: ${appRecordNote}` : ''}
+✅ Done — ${changed} file(s) rewritten; ${SCHEMA_INFO} ${existingUuid ? 'updated (UUID kept)' : 'activated (new pinned UUID)'}.${appRecordNote ? `\n   Application record: ${appRecordNote}` : ''}${starterTestsNote ? `\n   Starter tests:      ${starterTestsNote}` : ''}
 
 Next steps:
   1. Review:   git diff

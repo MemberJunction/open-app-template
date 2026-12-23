@@ -4,6 +4,28 @@ Optional `MJ: Tests` metadata starter for **seeded cross-stack integration tests
 (`IntegrationTestDriver`). It lives under `metadata-optional/` so it is **not**
 pushed automatically by `mj sync push --dir=metadata` until you opt in.
 
+## Current Driver Execution Status
+
+> **Important:** `IntegrationTestDriver` executes **only** `Configuration.checks`
+> (an ordered array of registered check bundle selectors). An empty or missing
+> `checks` array would execute 0 checks and report `Passed`.
+>
+> This starter declares `"checks": [{ "type": "sample-app-security" }]` so that
+> running it before you register your app's check bundle **fails loudly** with
+> `Unknown integration check bundle 'sample-app-security'` instead of passing
+> vacuously. To run it:
+>
+> 1. Implement and register your check bundle (e.g. `sample-app-security`) via
+>    `mj.config.cjs` `testing.checkModules` (or the `--checks-module` CLI flag),
+>    **or** replace the selector with a real upstream bundle such as
+>    `rls-isolation` (which requires `@memberjunction/integration-test-suite` to
+>    be loaded via `testing.checkModules`).
+> 2. The descriptor fields `Configuration.noTeardown`,
+>    `Configuration.worldManifestInput`, `Configuration.worldManifestOutput`,
+>    and `Configuration.securityChecks.negativeChecks` are **forward-looking
+>    Release Fortress contract metadata** — no driver in the current MJ checkout
+>    reads or executes them yet.
+
 ## Core Release Fortress Rules
 
 1. **`noTeardown: true` on throwaway certification DBs:**
@@ -30,8 +52,10 @@ pushed automatically by `mj sync push --dir=metadata` until you opt in.
 
 4. **Append-only test IDs:**
    Follow `<TIER>-<APP>-<NUMBER>` (`IT-<APP>-NNNN`). Never delete or rename an
-   existing test ID; retire obsolete tests with `Status: "Deprecated"` and a
-   non-empty `Configuration.deprecatedReason` (plus optional `Configuration.supersededBy`).
+   existing test ID (and never commit `deleteRecord: { delete: true }`). Retire
+   obsolete tests with `Status: "Disabled"` (per `CK_Test_Status`, which allows
+   only `Pending`, `Active`, `Disabled`) and a non-empty
+   `Configuration.deprecatedReason` (plus optional `Configuration.supersededBy`).
    Verify locally with:
 
    ```sh
@@ -44,8 +68,11 @@ pushed automatically by `mj sync push --dir=metadata` until you opt in.
    `mj sync push --dir=metadata-optional/integration-test`, or move its test
    definitions into `metadata/tests/` and register that folder in
    `metadata/.mj-sync.json`).
-2. Rename `IT-SAMPLE-0001` to your app's prefix (e.g. `IT-ACMECRM-0001`) before
-   your first commit, and update `worldManifestOutput` / entity names to match
-   your schema.
-3. Replace the sample `noGrant` / `rlsTenantB` descriptors with real targets from
+2. Run `pnpm run init` (which re-mints each starter test's `primaryKey.ID` and
+   updates `IT-SAMPLE-` to your app prefix), then rename
+   `tests/IT-SAMPLE-0001.json` and update `worldManifestOutput` / entity names
+   to match your schema before your first commit.
+3. Implement and register your `sample-app-security` check bundle (or switch to
+   an upstream bundle like `rls-isolation` via `testing.checkModules`), and
+   replace the sample `noGrant` / `rlsTenantB` descriptors with real targets from
    your app's permission model.

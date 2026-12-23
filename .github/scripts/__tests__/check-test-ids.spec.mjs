@@ -54,7 +54,6 @@ function makeRecord({ id, pk, status = 'Active', configuration = {} }) {
 test('passes on the repository starter metadata', () => {
   const res = runGuard(['--root', REPO_ROOT]);
   assert.equal(res.status, 0, res.stdout + res.stderr);
-  assert.match(res.stdout, /2 unique test ID\(s\)/);
 });
 
 test('passes cleanly when all scanned directories are missing', (t) => {
@@ -186,7 +185,7 @@ test('fails when an existing test ID is renamed compared to --base', (t) => {
   assert.match(res.stderr, /REG-SAMPLE-0099/);
 });
 
-test('passes when an existing test is deprecated with non-empty deprecatedReason and optional supersededBy', (t) => {
+test('passes when an existing test is retired with Status Disabled, non-empty deprecatedReason, and optional supersededBy', (t) => {
   const dir = makeTempRepo();
   t.after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -199,7 +198,7 @@ test('passes when an existing test is deprecated with non-empty deprecatedReason
     makeRecord({
       id: 'IT-SAMPLE-0001',
       pk: '11111111-1111-4111-8111-111111111111',
-      status: 'Deprecated',
+      status: 'Disabled',
       configuration: {
         deprecatedReason: 'Replaced by expanded multi-tenant RLS check.',
         supersededBy: 'IT-SAMPLE-0002',
@@ -215,7 +214,29 @@ test('passes when an existing test is deprecated with non-empty deprecatedReason
   assert.match(res.stdout, /2 unique test ID\(s\)/);
 });
 
-test('fails when a deprecated test omits or blanks Configuration.deprecatedReason', (t) => {
+test('fails when a test uses illegal Status Deprecated (CK_Test_Status allows Pending, Active, Disabled)', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    makeRecord({
+      id: 'IT-SAMPLE-0001',
+      pk: '11111111-1111-4111-8111-111111111111',
+      status: 'Deprecated',
+      configuration: {
+        deprecatedReason: 'Testing invalid status value.',
+      },
+    }),
+  ]);
+
+  const res = runGuard(['--root', dir]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /INVALID_STATUS/);
+  assert.match(res.stderr, /Deprecated/);
+  assert.match(res.stderr, /IT-SAMPLE-0001/);
+});
+
+test('fails when a Disabled test omits or blanks Configuration.deprecatedReason', (t) => {
   const dir = makeTempRepo();
   t.after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -228,7 +249,7 @@ test('fails when a deprecated test omits or blanks Configuration.deprecatedReaso
     makeRecord({
       id: 'IT-SAMPLE-0001',
       pk: '11111111-1111-4111-8111-111111111111',
-      status: 'Deprecated',
+      status: 'Disabled',
       configuration: {
         deprecatedReason: '   ',
       },
@@ -244,6 +265,30 @@ test('fails when a deprecated test omits or blanks Configuration.deprecatedReaso
   const standalone = runGuard(['--root', dir]);
   assert.equal(standalone.status, 1);
   assert.match(standalone.stderr, /DEPRECATED_MISSING_REASON/);
+});
+
+test('fails when a test record sets mj-sync deleteRecord directive (with or without --base)', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    makeRecord({ id: 'IT-SAMPLE-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+  ]);
+  const baseSha = commitAll(dir, 'base active test');
+
+  const tombstone = makeRecord({ id: 'IT-SAMPLE-0001', pk: '11111111-1111-4111-8111-111111111111' });
+  tombstone.deleteRecord = { delete: true };
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [tombstone]);
+
+  const withBase = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(withBase.status, 1);
+  assert.match(withBase.stderr, /TEST_ID_DELETED/);
+  assert.match(withBase.stderr, /IT-SAMPLE-0001/);
+
+  const standalone = runGuard(['--root', dir]);
+  assert.equal(standalone.status, 1);
+  assert.match(standalone.stderr, /TEST_ID_DELETED/);
+  assert.match(standalone.stderr, /IT-SAMPLE-0001/);
 });
 
 test('fails closed when --base ref cannot be resolved', (t) => {

@@ -5,7 +5,7 @@
     },
     "fields": {
       "Name": "IT-SAMPLE-0001",
-      "Description": "Starter integration test: consumes upstream world-manifest.core-mj.json, seeds additive sample app world data with noTeardown: true on a throwaway certification DB, and verifies negative RLS/FLS checks for noGrant and rlsTenantB principals.",
+      "Description": "Starter integration test: declares placeholder check bundle 'sample-app-security' (fails loudly until the app registers that bundle via mj.config.cjs testing.checkModules or --checks-module; alternatively replace with a real upstream bundle such as 'rls-isolation'). Carries forward-looking Release Fortress descriptors (noTeardown, worldManifestInput, worldManifestOutput, securityChecks.negativeChecks) for noGrant and rlsTenantB — note that no driver in the current MJ checkout executes those descriptor fields yet.",
       "TypeID": "@lookup:MJ: Test Types.Name=Integration Test",
       "Status": "Active",
       "Tags": [
@@ -16,7 +16,13 @@
       ],
       "Configuration": {
         "testId": "IT-SAMPLE-0001",
-        "driver": "IntegrationTestDriver",
+        "tier": "deterministic",
+        "transport": "server",
+        "checks": [
+          {
+            "type": "sample-app-security"
+          }
+        ],
         "noTeardown": true,
         "throwawayCertificationDbRequired": true,
         "worldManifestInput": "world-manifest.core-mj.json",
