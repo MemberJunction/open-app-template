@@ -23,7 +23,7 @@
  *   4. Append-only immutability: rejects any record carrying mj-sync's
  *      deleteRecord directive (with or without --base). When --base <ref> is
  *      supplied, compares against <ref> and fails closed if any existing test
- *      ID was deleted or renamed. Missing scan directories pass cleanly.
+ *      ID was deleted, renamed, or reused. Missing scan directories pass cleanly.
  *
  * Usage:
  *   node ./.github/scripts/check-test-ids.mjs
@@ -531,8 +531,24 @@ export function validateTestRecords({
       if (!baseRec.testId || seenBaseIds.has(baseRec.testId)) continue;
       seenBaseIds.add(baseRec.testId);
 
-      if (byId.has(baseRec.testId)) continue;
       if (exemptTestIds?.has(baseRec.testId)) continue;
+
+      if (byId.has(baseRec.testId)) {
+        if (baseRec.primaryKeyId) {
+          const basePk = baseRec.primaryKeyId.toUpperCase();
+          for (const currRec of byId.get(baseRec.testId)) {
+            if (currRec.primaryKeyId && currRec.primaryKeyId.toUpperCase() !== basePk) {
+              errors.push({
+                code: 'TEST_ID_REUSED',
+                file: currRec.file,
+                testId: baseRec.testId,
+                message: `Test ID '${baseRec.testId}' (from base ${baseRec.file}, ID '${baseRec.primaryKeyId}') was reused on a different record in ${currRec.file} (ID '${currRec.primaryKeyId}'). Test IDs are append-only — assign a new test ID and keep the original record (or retire it with Status: "Disabled" and Configuration.deprecatedReason).`,
+              });
+            }
+          }
+        }
+        continue;
+      }
 
       const pkMatch = baseRec.primaryKeyId
         ? currentByPk.get(baseRec.primaryKeyId.toUpperCase())
@@ -601,7 +617,7 @@ export function checkTestIds({
 
   // Base-side content errors are downgraded to warnings only when the
   // corresponding working-tree file exists and passes validation cleanly.
-  const baseComparisonCodes = new Set(['TEST_ID_DELETED', 'TEST_ID_RENAMED']);
+  const baseComparisonCodes = new Set(['TEST_ID_DELETED', 'TEST_ID_RENAMED', 'TEST_ID_REUSED']);
   const workingFiles = new Set(working.scannedFiles);
   const workingInvalidFiles = new Set();
   for (const err of working.errors) {

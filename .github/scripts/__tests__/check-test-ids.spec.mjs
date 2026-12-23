@@ -185,6 +185,47 @@ test('fails when an existing test ID is renamed compared to --base', (t) => {
   assert.match(res.stderr, /REG-SAMPLE-0099/);
 });
 
+test('fails with TEST_ID_REUSED when an existing test ID moves to a different primaryKeyId compared to --base', (t) => {
+  const dir = makeTempRepo();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    makeRecord({ id: 'IT-SAMPLE-0001', pk: '11111111-1111-4111-8111-111111111111' }),
+  ]);
+  const baseSha = commitAll(dir, 'base test with pk');
+
+  // Case-only difference in primaryKeyId must pass.
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    makeRecord({ id: 'IT-SAMPLE-0001', pk: '11111111-1111-4111-8111-111111111111'.toUpperCase() }),
+  ]);
+  const samePkCase = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(samePkCase.status, 0, samePkCase.stdout + samePkCase.stderr);
+
+  // Missing primaryKeyId on working-tree record must pass.
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    {
+      fields: {
+        Name: 'IT-SAMPLE-0001',
+        Status: 'Active',
+        Configuration: { testId: 'IT-SAMPLE-0001' },
+      },
+    },
+  ]);
+  const missingCurrPk = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(missingCurrPk.status, 0, missingCurrPk.stdout + missingCurrPk.stderr);
+
+  // Different primaryKeyId must fail with TEST_ID_REUSED.
+  writeTestFile(dir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json', [
+    makeRecord({ id: 'IT-SAMPLE-0001', pk: '22222222-2222-4222-8222-222222222222' }),
+  ]);
+  const reused = runGuard(['--root', dir, '--base', baseSha]);
+  assert.equal(reused.status, 1);
+  assert.match(reused.stderr, /TEST_ID_REUSED/);
+  assert.match(reused.stderr, /IT-SAMPLE-0001/);
+  assert.match(reused.stderr, /11111111-1111-4111-8111-111111111111/);
+  assert.match(reused.stderr, /22222222-2222-4222-8222-222222222222/);
+});
+
 test('passes when an existing test is retired with Status Disabled, non-empty deprecatedReason, and optional supersededBy', (t) => {
   const dir = makeTempRepo();
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -655,9 +696,14 @@ test('init-template.mjs leaves check-test-ids.spec.mjs untouched, rewrites world
     .filter((f) => f.endsWith('.spec.mjs'))
     .sort()
     .map((f) => join('.github/scripts/__tests__', f));
+  const nestedEnv = { ...process.env };
+  delete nestedEnv.NODE_TEST_CONTEXT;
   const testRes = spawnSync(process.execPath, ['--test', ...specFiles], {
     cwd: cloneDir,
     encoding: 'utf8',
+    env: nestedEnv,
   });
   assert.equal(testRes.status, 0, testRes.stdout + testRes.stderr);
+  assert.match(testRes.stdout, /tests [1-9]\d*/);
+  assert.match(testRes.stdout, /skipped 1\b/);
 });
