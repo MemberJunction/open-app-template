@@ -1,7 +1,7 @@
 {
-  "$comment": "Additive OpenApp DAG world-manifest contract template. The layer key <appSlug> is derived by stripping an optional leading 'mj-' prefix from mj-app.json's 'name' (e.g. 'mj-sample-app' -> 'sample-app'). Keep layer.appSlug, filename (world-manifest.<appSlug>.json), and template namespace ({{world.<appSlug>.records.<key>}}) identical. Copy to world-manifest.<appSlug>.json when emitting integration-test world state from a throwaway certification DB (noTeardown: true). Never commit live credentials or transient secrets.",
+  "$comment": "Additive OpenApp DAG world-manifest contract template. The canonical lowercase layer key <appSlug> MUST match mj-app.json's 'name' verbatim (matching /^[a-z0-9]+(?:-[a-z0-9]+)*$/, e.g. 'mj-sample-app'; do NOT strip a leading 'mj-' prefix). Keep layer.appSlug, filename (world-manifest.<appSlug>.json), and template namespace ({{world.<appSlug>.records.<key>}}) identical. layer.gitSha MUST be a strict 40-character hexadecimal git commit SHA matching /^[0-9a-fA-F]{40}$/ (replace the all-zero template placeholder with the real commit SHA before emitting a live manifest). Copy to world-manifest.<appSlug>.json when emitting integration-test world state from a throwaway certification DB (noTeardown: true). Never commit live credentials or transient secrets.",
   "layer": {
-    "appSlug": "sample-app",
+    "appSlug": "mj-sample-app",
     "version": "0.0.0",
     "gitSha": "0000000000000000000000000000000000000000",
     "hasNewCommitsSincePriorEdge": true,
@@ -47,7 +47,7 @@
         "Sample App: Items"
       ],
       "cannotAccessRecords": [
-        "{{world.sample-app.records.primary}}"
+        "{{world.mj-sample-app.records.primary}}"
       ]
     }
   },

@@ -36,10 +36,14 @@ pushed automatically by `mj sync push --dir=metadata` until you opt in.
    production database.
 
 2. **Consume upstream `world-manifest.core-mj.json`, emit additive `world-manifest.<appSlug>.json`:**
-   - The layer key `<appSlug>` is derived by stripping an optional leading `mj-`
-     prefix from `mj-app.json`'s `name` (e.g. `mj-<slug>` → `<slug>`).
-     Keep `layer.appSlug`, the filename (`world-manifest.<appSlug>.json`), and
-     the template namespace (`{{world.<appSlug>.records.<key>}}`) identical.
+   - The canonical lowercase layer key `<appSlug>` MUST match `mj-app.json`'s
+     `name` verbatim (matching `/^[a-z0-9]+(?:-[a-z0-9]+)*$/`; do **not** strip
+     a leading `mj-` prefix). Keep `layer.appSlug`, the filename
+     (`world-manifest.<appSlug>.json`), `mj-app.json`'s
+     `certification.worldManifestPath`, and the template namespace
+     (`{{world.<appSlug>.records.<key>}}`) identical.
+   - `layer.gitSha` MUST be a strict 40-character hexadecimal git commit SHA
+     (`/^[0-9a-fA-F]{40}$/`).
    - Input: `Configuration.worldManifestInput` points to the upstream layer
      manifest (`world-manifest.core-mj.json`, or a dependency OpenApp's manifest).
    - Output: write your app's additive layer manifest (`world-manifest.<appSlug>.json`)

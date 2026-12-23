@@ -641,45 +641,52 @@ test('init-template.mjs leaves check-test-ids.spec.mjs untouched, rewrites world
     { cwd: cloneDir, encoding: 'utf8' },
   );
   assert.equal(initRes.status, 0, initRes.stdout + initRes.stderr);
-  assert.match(initRes.stdout, /world\.acme-crm\.\* refs updated/);
+  assert.match(initRes.stdout, /world\.mj-acme-crm\.\* refs updated/);
 
   // F-1: spec file must remain byte-for-byte identical after init.
   const specAfter = readFileSync(join(cloneDir, specRelPath), 'utf8');
   assert.equal(specAfter, specBefore);
 
-  // F-2: longest-first replacement preserves mj-acme-crm while rewriting sample-app -> acme-crm.
+  // F-2: longest-first replacement preserves mj-acme-crm verbatim for appSlug/world refs while rewriting check bundle/route short slug -> acme-crm.
   const appManifest = JSON.parse(readFileSync(join(cloneDir, 'mj-app.json'), 'utf8'));
   assert.equal(appManifest.name, 'mj-acme-crm');
+  assert.deepEqual(appManifest.certification, {
+    suiteNames: ['mj-acme-crm-integration'],
+    worldSeedScript: null,
+    worldManifestPath: 'world-manifest.mj-acme-crm.json',
+    regressionSuiteName: 'mj-acme-crm-regression',
+    uiRegressionEnabled: false,
+  });
 
   const worldManifest = JSON.parse(readFileSync(join(cloneDir, 'world-manifest.template.json'), 'utf8'));
-  assert.equal(worldManifest.layer.appSlug, 'acme-crm');
+  assert.equal(worldManifest.layer.appSlug, 'mj-acme-crm');
   assert.deepEqual(worldManifest.securityExpectations.rlsTenantB.cannotAccessRecords, [
-    '{{world.acme-crm.records.primary}}',
+    '{{world.mj-acme-crm.records.primary}}',
   ]);
 
   const itRecords = JSON.parse(
     readFileSync(join(cloneDir, 'metadata-optional/integration-test/tests/IT-SAMPLE-0001.json'), 'utf8'),
   );
   assert.equal(itRecords[0].fields.Configuration.testId, 'IT-MJACMECRM-0001');
-  assert.equal(itRecords[0].fields.Configuration.worldManifestOutput, 'world-manifest.acme-crm.json');
+  assert.equal(itRecords[0].fields.Configuration.worldManifestOutput, 'world-manifest.mj-acme-crm.json');
   assert.equal(itRecords[0].fields.Configuration.checks[0].type, 'acme-crm-security');
 
   const regRecords = JSON.parse(
     readFileSync(join(cloneDir, 'metadata-optional/regression-test/tests/REG-SAMPLE-0001.json'), 'utf8'),
   );
   assert.equal(regRecords[0].fields.Configuration.testId, 'REG-MJACMECRM-0001');
-  assert.equal(regRecords[0].fields.Configuration.worldManifestInput, 'world-manifest.acme-crm.json');
-  assert.equal(regRecords[0].fields.Configuration.targetRecordRef, '{{world.acme-crm.records.primary}}');
+  assert.equal(regRecords[0].fields.Configuration.worldManifestInput, 'world-manifest.mj-acme-crm.json');
+  assert.equal(regRecords[0].fields.Configuration.targetRecordRef, '{{world.mj-acme-crm.records.primary}}');
   assert.equal(
     regRecords[0].fields.InputDefinition.startUrl,
-    '{{baseUrl}}/app/acme-crm/records/{{world.acme-crm.records.primary}}',
+    '{{baseUrl}}/app/acme-crm/records/{{world.mj-acme-crm.records.primary}}',
   );
 
   // F-2: starter READMEs must not be corrupted into false statements.
   const itReadme = readFileSync(join(cloneDir, 'metadata-optional/integration-test/README.md'), 'utf8');
   const regReadme = readFileSync(join(cloneDir, 'metadata-optional/regression-test/README.md'), 'utf8');
-  assert.match(itReadme, /mj-<slug>` → `<slug>/);
-  assert.match(regReadme, /mj-<slug>` →\s+`<slug>/);
+  assert.match(itReadme, /do \*\*not\*\* strip\s+a leading `mj-` prefix/);
+  assert.match(regReadme, /without stripping a leading `mj-` prefix/);
   assert.match(itReadme, /from the shipped template id to your app id/);
   assert.match(regReadme, /from the shipped template id to your app id/);
   assert.doesNotMatch(itReadme, /IT-MJACMECRM-0001\.json/);

@@ -92,6 +92,10 @@ jobs:
             node ./.github/scripts/check-test-ids.mjs
           fi
 
+      # World-manifest & mj-app.json certification contract validator (canonical appSlug + 40-hex gitSha).
+      - name: Validate world manifest and certification contract
+        run: node ./.github/scripts/validate-world-manifest.mjs --require-certification
+
       # PRs into next (and next itself) build against MJ next and the sibling apps' next, from
       # source, in one generated pnpm workspace; release PRs and lts/* lines install the committed
       # lockfile, i.e. the published versions. See .github/actions/ci-install/action.yml.

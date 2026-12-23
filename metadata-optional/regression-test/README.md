@@ -15,13 +15,13 @@ lives under `metadata-optional/` so it is **not** pushed automatically by
 >   `{{world.*}}` placeholders are **planned** Release Fortress capabilities and
 >   do not exist in the current MJ checkout.
 > - **Fail-fast behavior:** Because `startUrl` and `goal` contain `{{baseUrl}}`
->   and `{{world.sample-app.records.primary}}`, `ComputerUseTestDriver`'s unresolved
+>   and `{{world.mj-sample-app.records.primary}}`, `ComputerUseTestDriver`'s unresolved
 >   placeholder guard stops the run with an explicit error naming the missing
 >   variables unless you supply them via test/suite variables or
 >   `MJ_TEST_VAR_*` env vars.
 > - **Placeholder route:** This template only ships the `Overview` resource
 >   (`SampleAppOverviewResourceComponent`). The route
->   `/app/sample-app/records/{{world.sample-app.records.primary}}` is a placeholder
+>   `/app/sample-app/records/{{world.mj-sample-app.records.primary}}` is a placeholder
 >   to replace with your app's real route/entity view when adopting the starter.
 
 ## Planned Dual-Lane Execution Model
@@ -42,12 +42,13 @@ The target Release Fortress regression architecture uses a **dual-lane** model:
 - **Never hardcode record UUIDs, emails, or tenant IDs** in regression tests.
 - Reference seeded data from the persisted integration-test world DB using
   `{{world.*}}` template variables corresponding to the additive
-  `world-manifest.<appSlug>.json` DAG (where `<appSlug>` strips an optional
-  leading `mj-` prefix from `mj-app.json`'s `name`, e.g. `mj-<slug>` →
-  `<slug>`, and matches `layer.appSlug`, the filename, and the template
+  `world-manifest.<appSlug>.json` DAG (where `<appSlug>` matches `mj-app.json`'s
+  canonical lowercase `name` verbatim — matching `/^[a-z0-9]+(?:-[a-z0-9]+)*$/`,
+  without stripping a leading `mj-` prefix — and matches `layer.appSlug`, the
+  filename, `mj-app.json`'s `certification.worldManifestPath`, and the template
   namespace):
-  - Example: `{{world.sample-app.records.primary}}` corresponds to `records.primary`
-    in `world-manifest.sample-app.json` (see
+  - Example: `{{world.mj-sample-app.records.primary}}` corresponds to `records.primary`
+    in `world-manifest.mj-sample-app.json` (see
     [`../../world-manifest.template.json`](../../world-manifest.template.json)).
 - Until automatic manifest loading ships, pass values via TestingFramework
   variables (`--var`) or `MJ_TEST_VAR_*` env vars.

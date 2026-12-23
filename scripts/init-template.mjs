@@ -208,7 +208,8 @@ const idMax = await ask('id-max', 'Entity ID range MAX', (v) => /^\d+$/.test(v) 
 const repoUrl = repo.replace(/\.git$/, '');
 const repoName = repoUrl.split('/').pop();
 const pascal = pascalOf(name);
-const appSlug = name.replace(/^mj-/, '');
+const appSlug = name;
+const shortSlug = name.replace(/^mj-/, '');
 const testIdPrefix = name.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
 const newPkgPrefix = pkgPrefixOfScope(scope);
 const schemaUuid = existingUuid ?? randomUUID().toUpperCase();
@@ -242,7 +243,7 @@ const pairs = [
     ['IT-SAMPLE-', `IT-${testIdPrefix}-`],
     ['REG-SAMPLE-', `REG-${testIdPrefix}-`],
     ['EVAL-SAMPLE-', `EVAL-${testIdPrefix}-`],
-    ['sample-app', appSlug],
+    ['sample-app', shortSlug],
   ] : []),
 ];
 const seen = new Set();
@@ -265,6 +266,7 @@ const SKIP = new Set([
   'scripts/init-template.mjs',
   'mj-app.reference.jsonc',
   '.github/scripts/__tests__/check-test-ids.spec.mjs',
+  '.github/scripts/__tests__/world-manifest.spec.mjs',
 ]);
 const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean)
   .filter(f => !SKIP.has(f) && existsSync(f) && statSync(f).isFile());

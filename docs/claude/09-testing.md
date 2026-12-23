@@ -52,8 +52,9 @@ integration and UI regression contracts without polluting `metadata/` until
 you opt in:
 
 - [`metadata-optional/integration-test/`](../../metadata-optional/integration-test/README.md) — `MJ: Tests` starter (`IntegrationTestDriver`, `IT-SAMPLE-0001`) declaring placeholder check bundle `sample-app-security` (fails loudly until registered via `testing.checkModules`; `noTeardown` / `worldManifest*` / `securityChecks.negativeChecks` are forward-looking descriptors not yet executed by current MJ drivers).
-- [`metadata-optional/regression-test/`](../../metadata-optional/regression-test/README.md) — `MJ: Tests` starter (`ComputerUseTestDriver`, `REG-SAMPLE-0001`) using `InputDefinition.goal`/`startUrl` with `{{baseUrl}}` and `{{world.sample-app.records.primary}}` (placeholder route; standalone `PlaywrightTestDriver` and automatic `world.*` resolution are not yet shipped in the current MJ checkout).
+- [`metadata-optional/regression-test/`](../../metadata-optional/regression-test/README.md) — `MJ: Tests` starter (`ComputerUseTestDriver`, `REG-SAMPLE-0001`) using `InputDefinition.goal`/`startUrl` with `{{baseUrl}}` and `{{world.mj-sample-app.records.primary}}` (placeholder route; standalone `PlaywrightTestDriver` and automatic `world.*` resolution are not yet shipped in the current MJ checkout).
 - [`world-manifest.template.json`](../../world-manifest.template.json) — additive OpenApp DAG world-manifest contract.
+- `mj-app.json` `certification` block — declares `suiteNames`, `worldSeedScript`, `worldManifestPath`, `regressionSuiteName`, and `uiRegressionEnabled` for zero-override `estate-certify` discovery. Set `worldSeedScript` to your real seeding script path and flip `uiRegressionEnabled: true` once real `REG-*` tests are wired up.
 
 ### Universal Append-Only Test IDs
 
@@ -95,18 +96,20 @@ optional (when set, it must be a valid test ID).
   dependency app's manifest) and emits an additive
   `world-manifest.<appSlug>.json` matching
   [`world-manifest.template.json`](../../world-manifest.template.json):
-  - `layer`: `{ appSlug, version, gitSha, hasNewCommitsSincePriorEdge, dependsOn }`
+  - `layer`: `{ appSlug, version, gitSha, hasNewCommitsSincePriorEdge, dependsOn }` (`appSlug` MUST match `mj-app.json`'s canonical lowercase `name` verbatim matching `/^[a-z0-9]+(?:-[a-z0-9]+)*$/` — do **not** strip a leading `mj-` prefix; `gitSha` MUST be a strict 40-character hexadecimal git commit SHA matching `/^[0-9a-fA-F]{40}$/`)
   - `identities`: principals used for standard and negative security checks (`admin`, `standardUser`, `noGrant`, `rlsTenantB`)
-  - `records`: logical keys mapping to seeded UUIDs (referenced in regression tests via `{{world.<appSlug>.records.<key>}}`, never hardcoded, where `<appSlug>` strips an optional leading `mj-` from `mj-app.json`'s `name` — e.g. `mj-sample-app` → `sample-app` — and matches `layer.appSlug` and the manifest filename)
+  - `records`: logical keys mapping to seeded UUIDs (referenced in regression tests via `{{world.<appSlug>.records.<key>}}`, never hardcoded, where `<appSlug>` equals `mj-app.json`'s `name` verbatim — e.g. `mj-sample-app` — and matches `layer.appSlug`, `certification.worldManifestPath`, and the manifest filename)
   - `securityExpectations`: expected denials / tenant isolation invariants
   - `uiCoverageMap`: Explorer routes / `DriverClass` entries mapped to `REG-*` IDs
 
-### Enforcing With `check:test-ids`
+### Enforcing With `check:test-ids` and `validate-world-manifest.mjs`
 
 ```sh
 pnpm run check:test-ids                                          # format, uniqueness, legal status, retirement reason, deleteRecord
 node ./.github/scripts/check-test-ids.mjs --base origin/next     # also block deleted/renamed IDs vs base
 node ./.github/scripts/check-test-ids.mjs --allow-legacy         # opt-in for legacy T<N> / IT<N> IDs
+node ./.github/scripts/validate-world-manifest.mjs --require-certification
+node ./.github/scripts/validate-world-manifest.mjs --manifest world-manifest.<appSlug>.json --reject-zero-sha
 ```
 
 `check:test-ids` scans `metadata-optional/integration-test/`,
