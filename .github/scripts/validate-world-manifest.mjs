@@ -16,9 +16,9 @@
  *      (rejects placeholders such as "HEAD", "<GIT_SHA>", short SHAs, non-hex).
  *      Pass `--reject-zero-sha` for live emitted manifests to reject all-zero SHAs.
  *   4. Full MJ WorldManifest v1 structural conformance: `SchemaVersion: 1`,
- *      `Layer`, `Identities` (valid UUID `UserId`), `Records`,
- *      `SecurityExpectations[]`, `UiCoverageMap[]`, optional `Layers[]`, and
- *      ISO-8601 `GeneratedAt`.
+ *      `Layer`, `Identities` (valid non-nil RFC-4122 UUID `UserId`), `Records`
+ *      (valid non-nil RFC-4122 UUID `Id`), `SecurityExpectations[]`,
+ *      `UiCoverageMap[]`, optional `Layers[]`, and ISO-8601 `GeneratedAt`.
  *   5. `{{world.*}}` template references across tests (and manifest strings)
  *      use only MJ's supported top-level namespaces (`identities`, `records`,
  *      `layer`, `schemaVersion`, `generatedAt`) and reference existing keys in
@@ -52,7 +52,8 @@ const NC = '\x1b[0m';
 export const WORLD_MANIFEST_SCHEMA_VERSION = 1;
 export const APP_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const GIT_SHA_RE = /^[0-9a-fA-F]{40}$/;
-export const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+export const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+export const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/;
 export const ALL_ZERO_GIT_SHA = '0000000000000000000000000000000000000000';
 export const ALLOWED_WORLD_NAMESPACES = new Set([
   'identities',
@@ -76,6 +77,19 @@ function isPlainObject(value) {
 
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.trim().length > 0;
+}
+
+export function isValidNonNilRfc4122Uuid(value) {
+  return typeof value === 'string' && value !== NIL_UUID && UUID_RE.test(value);
+}
+
+function getCaseInsensitiveProp(obj, key) {
+  if (Object.prototype.hasOwnProperty.call(obj, key)) {
+    return obj[key];
+  }
+  const lower = key.toLowerCase();
+  const matched = Object.keys(obj).find((k) => k.toLowerCase() === lower);
+  return matched !== undefined ? obj[matched] : undefined;
 }
 
 function readJson(filePath) {
@@ -119,11 +133,20 @@ function resolveDottedKeyExists(map, segments) {
   for (let len = segments.length - 1; len >= 1; len--) {
     const candidate = segments.slice(0, len).join('.');
     const prefixedCandidate = `world.${candidate}`;
-    if (
-      Object.prototype.hasOwnProperty.call(map, prefixedCandidate) ||
-      Object.prototype.hasOwnProperty.call(map, candidate)
-    ) {
-      return true;
+    const keyToUse = Object.prototype.hasOwnProperty.call(map, prefixedCandidate)
+      ? prefixedCandidate
+      : Object.prototype.hasOwnProperty.call(map, candidate)
+        ? candidate
+        : undefined;
+    if (keyToUse !== undefined) {
+      let current = map[keyToUse];
+      for (const prop of segments.slice(len)) {
+        if (!isPlainObject(current)) {
+          return false;
+        }
+        current = getCaseInsensitiveProp(current, prop);
+      }
+      return current !== undefined;
     }
   }
   return false;
@@ -452,8 +475,11 @@ export function validateWorldManifest(
         errors.push({ code: 'INVALID_IDENTITIES', message: `${prefix} must be an object` });
         continue;
       }
-      if (!isNonEmptyString(entry.UserId) || !UUID_RE.test(entry.UserId)) {
-        errors.push({ code: 'INVALID_IDENTITY_USER_ID', message: `${prefix}.UserId must be a valid UUID` });
+      if (!isNonEmptyString(entry.UserId) || !isValidNonNilRfc4122Uuid(entry.UserId)) {
+        errors.push({
+          code: 'INVALID_IDENTITY_USER_ID',
+          message: `${prefix}.UserId must be a valid non-nil RFC-4122 UUID`,
+        });
       }
       if (!isNonEmptyString(entry.Email)) {
         errors.push({ code: 'INVALID_IDENTITY_EMAIL', message: `${prefix}.Email must be a non-empty string` });
@@ -494,8 +520,11 @@ export function validateWorldManifest(
       if (!isNonEmptyString(entry.Entity)) {
         errors.push({ code: 'INVALID_RECORD_ENTITY', message: `${prefix}.Entity must be a non-empty string` });
       }
-      if (!isNonEmptyString(entry.Id)) {
-        errors.push({ code: 'INVALID_RECORD_ID', message: `${prefix}.Id must be a non-empty string` });
+      if (!isNonEmptyString(entry.Id) || !isValidNonNilRfc4122Uuid(entry.Id)) {
+        errors.push({
+          code: 'INVALID_RECORD_ID',
+          message: `${prefix}.Id must be a valid non-nil RFC-4122 UUID`,
+        });
       }
       if (typeof entry.AppSlug !== 'string' || !APP_SLUG_RE.test(entry.AppSlug)) {
         errors.push({

@@ -736,5 +736,5 @@ test('init-template.mjs leaves check-test-ids.spec.mjs untouched, rewrites world
   });
   assert.equal(testRes.status, 0, testRes.stdout + testRes.stderr);
   assert.match(testRes.stdout, /tests [1-9]\d*/);
-  assert.match(testRes.stdout, /skipped 1\b/);
+  assert.match(testRes.stdout, /skipped 2\b/);
 });

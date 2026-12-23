@@ -1,5 +1,5 @@
 {
-  "$comment": "Additive OpenApp DAG world-manifest contract template conforming to MJ's WorldManifest v1 schema. The canonical lowercase Layer.AppSlug MUST match mj-app.json's 'name' verbatim (matching /^[a-z0-9]+(?:-[a-z0-9]+)*$/, e.g. 'mj-sample-app'; do NOT strip a leading 'mj-' prefix). Layer.GitSha MUST be a strict 40-character hexadecimal git commit SHA matching /^[0-9a-fA-F]{40}$/ (replace the all-zero template placeholder with the real commit SHA before emitting a live manifest). Reference seeded records in tests via {{world.records.<key>}} (NOT {{world.<appSlug>.records.<key>}}). Copy/emit to world-manifest.<appSlug>.json from a throwaway certification DB (noTeardown: true) and never commit live credentials or transient secrets.",
+  "$comment": "Additive OpenApp DAG world-manifest contract template conforming to MJ's WorldManifest v1 schema. The canonical lowercase Layer.AppSlug MUST match mj-app.json's 'name' verbatim (matching /^[a-z0-9]+(?:-[a-z0-9]+)*$/, e.g. 'mj-sample-app'; do NOT strip a leading 'mj-' prefix). Layer.GitSha MUST be a strict 40-character hexadecimal git commit SHA matching /^[0-9a-fA-F]{40}$/ (replace the all-zero template placeholder with the real commit SHA before emitting a live manifest). Identities[*].UserId and Records[*].Id MUST be valid non-nil RFC-4122 UUIDs; replace the example UUIDs shipped here (e.g. 00000000-0000-4000-8000-000000000101) with real seeded IDs before emitting a live manifest. Reference seeded records in tests via {{world.records.<key>}} (NOT {{world.<appSlug>.records.<key>}}). Copy/emit to world-manifest.<appSlug>.json from a throwaway certification DB (noTeardown: true) and never commit live credentials or transient secrets.",
   "SchemaVersion": 1,
   "Layer": {
     "AppSlug": "mj-sample-app",
@@ -48,7 +48,7 @@
   "Records": {
     "mj-sample-app.primary": {
       "Entity": "Sample App: Items",
-      "Id": "<UUID-written-by-IT-SAMPLE-0001>",
+      "Id": "00000000-0000-4000-8000-000000000101",
       "AppSlug": "mj-sample-app",
       "CreatedByTestId": "IT-SAMPLE-0001"
     }

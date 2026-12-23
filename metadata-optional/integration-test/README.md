@@ -79,8 +79,10 @@ pushed automatically by `mj sync push --dir=metadata` until you opt in.
    `test-suites/.mj-sync.json` declares `entity: "MJ: Test Suites"` for
    `mj-sample-app-integration`). `mj-app.json` declares this directory in
    `certification.testMetadataDirs` so `estate-certify` discovers both the
-   starter test and its suite. If you instead move the test definitions into
-   `metadata/tests/`, you must also create an entity
+   starter test and its suite. **Note:** a freshly scaffolded app **fails**
+   `estate-certify`'s integration step until `sample-app-security` is replaced
+   with (or registered as) a real check bundle. If you instead move the test
+   definitions into `metadata/tests/`, you must also create an entity
    `metadata/tests/.mj-sync.json` with a matching `filePattern` (e.g. `"*.json"`,
    or `"**/.*.json"` if you rename files with a leading dot) and add `"tests"`
    to `directoryOrder` in `metadata/.mj-sync.json`.
@@ -103,6 +105,23 @@ starter directories right after `pnpm run init`:
 
 ```sh
 rm -rf metadata-optional/integration-test
+```
+
+When removing `metadata-optional/integration-test`, also update `mj-app.json`:
+
+1. Replace `certification.suiteNames` with your app's own `MJ: Test Suites`
+   name(s) — keep `suiteNames` **non-empty** (an empty array fails
+   `validate-world-manifest.mjs --require-certification`).
+2. Update `certification.testMetadataDirs` to point at the directory containing
+   your app's test suite metadata (for example `["metadata/tests"]`), **or**
+   remove the `testMetadataDirs` key entirely if you do not keep suites in a
+   custom directory. Leaving the deleted path in `testMetadataDirs` fails
+   validation with `MISSING_TEST_METADATA_DIR`.
+3. Verify with:
+
+```sh
+node ./.github/scripts/validate-world-manifest.mjs --require-certification
+pnpm run check:test-ids
 ```
 
 After that initial transition commit, all test IDs are strictly append-only —

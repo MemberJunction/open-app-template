@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,8 @@ import {
   ALL_ZERO_GIT_SHA,
   APP_SLUG_RE,
   GIT_SHA_RE,
+  NIL_UUID,
+  UUID_RE,
   WORLD_MANIFEST_SCHEMA_VERSION,
   checkWorldManifestContract,
   validateCertificationBlock,
@@ -134,6 +136,9 @@ test('repository mj-app.json certification block, shipped suite, template manife
   assert.deepEqual(appManifest.certification.suiteNames, [`${appManifest.name}-integration`]);
   assert.ok('worldSeedScript' in appManifest.certification);
   assert.ok(Object.prototype.hasOwnProperty.call(worldManifest.Records, `${appManifest.name}.primary`));
+  assert.ok(UUID_RE.test(worldManifest.Records[`${appManifest.name}.primary`].Id));
+  assert.notEqual(worldManifest.Records[`${appManifest.name}.primary`].Id, NIL_UUID);
+  assert.match(worldManifest.$comment, /replace/i);
 });
 
 test('validateWorldManifest accepts MJ WorldManifest v1 fixture with lowercase/uppercase 40-hex GitSha', () => {
@@ -213,13 +218,78 @@ test('validateWorldManifest rejects non-canonical AppSlug and mismatch against m
   assert.ok(mismatch.errors.some((e) => e.code === 'APP_SLUG_MISMATCH'));
 });
 
-test('validateWorldTemplateRefs accepts MJ namespaces and rejects invalid namespaces or missing keys', () => {
-  const manifest = makeManifest();
+test('validateWorldManifest rejects non-UUID, non-RFC-4122, and nil UUIDs on UserId and Records.Id (F-7)', () => {
+  const badUuids = [
+    '',
+    'not-a-uuid',
+    '<UUID-written-by-IT-SAMPLE-0001>',
+    NIL_UUID,
+    '00000000-0000-0000-8000-000000000001', // version nibble 0 (not RFC-4122 1-5)
+    '00000000-0000-4000-0000-000000000001', // variant nibble 0 (not RFC-4122 8/9/a/b)
+    '11111111-1111-4111-8111-111111111111 ', // trailing whitespace
+    null,
+  ];
+  for (const badId of badUuids) {
+    const badIdentity = validateWorldManifest(
+      makeManifest({
+        Identities: {
+          admin: {
+            UserId: badId,
+            Email: 'admin@example.test',
+            AppSlug: 'mj-acme-crm',
+          },
+        },
+      }),
+    );
+    assert.equal(badIdentity.passed, false, `expected Identity UserId ${JSON.stringify(badId)} to fail`);
+    assert.ok(
+      badIdentity.errors.some((e) => e.code === 'INVALID_IDENTITY_USER_ID'),
+      `expected INVALID_IDENTITY_USER_ID for ${JSON.stringify(badId)}`,
+    );
+
+    const badRecord = validateWorldManifest(
+      makeManifest({
+        Records: {
+          'mj-acme-crm.primary': {
+            Entity: 'Acme CRM: Items',
+            Id: badId,
+            AppSlug: 'mj-acme-crm',
+          },
+        },
+      }),
+    );
+    assert.equal(badRecord.passed, false, `expected Record Id ${JSON.stringify(badId)} to fail`);
+    assert.ok(
+      badRecord.errors.some((e) => e.code === 'INVALID_RECORD_ID'),
+      `expected INVALID_RECORD_ID for ${JSON.stringify(badId)}`,
+    );
+  }
+});
+
+test('validateWorldTemplateRefs accepts MJ namespaces, walks sub-fields case-insensitively, and rejects invalid refs (F-9)', () => {
+  const manifest = makeManifest({
+    Records: {
+      'mj-acme-crm.primary': {
+        Entity: 'Acme CRM: Items',
+        Id: '11111111-1111-4111-8111-111111111111',
+        AppSlug: 'mj-acme-crm',
+        KeyFields: { TenantCode: 'tenant-a' },
+      },
+      'mj-sample-app.primary': {
+        Entity: 'Sample App: Items',
+        Id: '00000000-0000-4000-8000-000000000101',
+        AppSlug: 'mj-sample-app',
+      },
+    },
+  });
   const valid = [
     '{{world.records.mj-acme-crm.primary}}',
     '{{world.records.mj-acme-crm.primary.Entity}}',
+    '{{world.records.mj-acme-crm.primary.entity}}',
+    '{{world.records.mj-acme-crm.primary.KeyFields.tenantcode}}',
     '{{world.identities.admin}}',
     '{{world.identities.admin.Email}}',
+    '{{world.identities.admin.email}}',
     '{{world.layer.AppSlug}}',
     '{{world.schemaVersion}}',
     '{{world.generatedAt}}',
@@ -234,8 +304,29 @@ test('validateWorldTemplateRefs accepts MJ namespaces and rejects invalid namesp
   const missingRecord = validateWorldTemplateRefs('{{world.records.mj-acme-crm.missing}}', manifest, 'test.json');
   assert.ok(missingRecord.some((e) => e.code === 'UNKNOWN_WORLD_RECORD_KEY'));
 
+  const missingSubField = validateWorldTemplateRefs(
+    '{{world.records.mj-sample-app.primary.NoSuchField}}',
+    manifest,
+    'test.json',
+  );
+  assert.ok(missingSubField.some((e) => e.code === 'UNKNOWN_WORLD_RECORD_KEY'));
+
+  const nestedNonObject = validateWorldTemplateRefs(
+    '{{world.records.mj-sample-app.primary.Entity.Sub}}',
+    manifest,
+    'test.json',
+  );
+  assert.ok(nestedNonObject.some((e) => e.code === 'UNKNOWN_WORLD_RECORD_KEY'));
+
   const missingIdentity = validateWorldTemplateRefs('{{world.identities.nobody}}', manifest, 'test.json');
   assert.ok(missingIdentity.some((e) => e.code === 'UNKNOWN_WORLD_IDENTITY_KEY'));
+
+  const missingIdentityField = validateWorldTemplateRefs(
+    '{{world.identities.admin.NoSuchField}}',
+    manifest,
+    'test.json',
+  );
+  assert.ok(missingIdentityField.some((e) => e.code === 'UNKNOWN_WORLD_IDENTITY_KEY'));
 });
 
 test('validateCertificationBlock enforces F-1 null/matching manifest path and F-3 uiRegressionEnabled coupling', () => {
@@ -390,4 +481,133 @@ test('CLI fails closed with --reject-zero-sha on all-zero GitSha in temp dir', (
   );
   assert.equal(strict.status, 1);
   assert.match(strict.stderr, /PLACEHOLDER_GIT_SHA/);
+});
+
+test('init-template.mjs + documented integration starter removal passes validate-world-manifest.mjs --require-certification (F-6, F-8)', (t) => {
+  const manifestPath = join(REPO_ROOT, 'mj-app.json');
+  if (!existsSync(manifestPath)) {
+    t.skip('mj-app.json not found; skipping template-only starter removal test');
+    return;
+  }
+  const repoManifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  if (repoManifest.name !== 'mj-sample-app') {
+    t.skip(`repo already initialized as "${repoManifest.name}" (expected "mj-sample-app")`);
+    return;
+  }
+
+  const cloneDir = mkdtempSync(join(tmpdir(), 'starter-removal-'));
+  t.after(() => rmSync(cloneDir, { recursive: true, force: true }));
+  execFileSync('git', ['init', '-q'], { cwd: cloneDir });
+  execFileSync('git', ['config', 'user.email', 'test@test.com'], { cwd: cloneDir });
+  execFileSync('git', ['config', 'user.name', 'Test'], { cwd: cloneDir });
+
+  const trackedFiles = execFileSync('git', ['ls-files', '-z'], {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+  })
+    .split('\0')
+    .filter(Boolean);
+  for (const relPath of trackedFiles) {
+    mkdirSync(dirname(join(cloneDir, relPath)), { recursive: true });
+    cpSync(join(REPO_ROOT, relPath), join(cloneDir, relPath));
+  }
+  execFileSync('git', ['add', '-A'], { cwd: cloneDir });
+  execFileSync('git', ['commit', '-q', '-m', 'template snapshot'], { cwd: cloneDir });
+
+  const initRes = spawnSync(
+    process.execPath,
+    [
+      'scripts/init-template.mjs',
+      '--name', 'mj-acme-crm',
+      '--display', 'Acme CRM',
+      '--description', 'Acme CRM application for MemberJunction',
+      '--first-party',
+      '--scope', '@acme/crm',
+      '--schema', '__mj_AcmeCrm',
+      '--prefix', 'Acme CRM',
+      '--repo', 'https://github.com/acme/mj-acme-crm',
+      '--publisher', 'Acme Corp',
+      '--email', 'dev@acme.com',
+      '--id-min', '10000001',
+      '--id-max', '10099999',
+      '--yes',
+    ],
+    { cwd: cloneDir, encoding: 'utf8' },
+  );
+  assert.equal(initRes.status, 0, initRes.stdout + initRes.stderr);
+
+  // Verify init output, starter README, and 09-testing.md document both F-6 and F-8.
+  assert.match(initRes.stdout, /certification\.suiteNames/);
+  assert.match(initRes.stdout, /certification\.testMetadataDirs/);
+  assert.match(initRes.stdout, /estate-certify/);
+  const itReadme = readFileSync(join(cloneDir, 'metadata-optional/integration-test/README.md'), 'utf8');
+  assert.match(itReadme, /certification\.suiteNames/);
+  assert.match(itReadme, /certification\.testMetadataDirs/);
+  assert.match(itReadme, /fails[\s*`]+estate-certify/i);
+  const testingDoc = readFileSync(join(cloneDir, 'docs/claude/09-testing.md'), 'utf8');
+  assert.match(testingDoc, /certification\.suiteNames/);
+  assert.match(testingDoc, /certification\.testMetadataDirs/);
+  assert.match(testingDoc, /estate-certify/);
+
+  // Remove the optional integration starter directory.
+  rmSync(join(cloneDir, 'metadata-optional/integration-test'), { recursive: true, force: true });
+
+  // Before updating mj-app.json, validation must fail loudly.
+  const stale = spawnSync(
+    process.execPath,
+    [SCRIPT, '--root', cloneDir, '--require-certification'],
+    { cwd: cloneDir, encoding: 'utf8' },
+  );
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /MISSING_TEST_METADATA_DIR/);
+
+  // Empty suiteNames must fail validation.
+  const appPath = join(cloneDir, 'mj-app.json');
+  const appManifest = JSON.parse(readFileSync(appPath, 'utf8'));
+  appManifest.certification.suiteNames = [];
+  delete appManifest.certification.testMetadataDirs;
+  writeFileSync(appPath, JSON.stringify(appManifest, null, 2) + '\n');
+  const emptySuites = spawnSync(
+    process.execPath,
+    [SCRIPT, '--root', cloneDir, '--require-certification'],
+    { cwd: cloneDir, encoding: 'utf8' },
+  );
+  assert.equal(emptySuites.status, 1);
+  assert.match(emptySuites.stderr, /INVALID_SUITE_NAMES/);
+
+  // Option A: replace suiteNames with app's own suite and drop testMetadataDirs.
+  appManifest.certification.suiteNames = ['mj-acme-crm-own-integration'];
+  delete appManifest.certification.testMetadataDirs;
+  writeFileSync(appPath, JSON.stringify(appManifest, null, 2) + '\n');
+  const droppedDirs = spawnSync(
+    process.execPath,
+    [SCRIPT, '--root', cloneDir, '--require-certification'],
+    { cwd: cloneDir, encoding: 'utf8' },
+  );
+  assert.equal(droppedDirs.status, 0, droppedDirs.stdout + droppedDirs.stderr);
+
+  // Option B: replace suiteNames and update testMetadataDirs to a real directory with a matching suite.
+  const customSuitesDir = join(cloneDir, 'metadata/tests/test-suites');
+  mkdirSync(customSuitesDir, { recursive: true });
+  writeFileSync(
+    join(customSuitesDir, '.mj-sync.json'),
+    JSON.stringify({ entity: 'MJ: Test Suites', filePattern: '*.json' }, null, 2) + '\n',
+  );
+  writeFileSync(
+    join(customSuitesDir, 'mj-acme-crm-own-integration.json'),
+    JSON.stringify([
+      {
+        primaryKey: { ID: '11111111-1111-4111-8111-111111111111' },
+        fields: { Name: 'mj-acme-crm-own-integration', Status: 'Active' },
+      },
+    ], null, 2) + '\n',
+  );
+  appManifest.certification.testMetadataDirs = ['metadata/tests'];
+  writeFileSync(appPath, JSON.stringify(appManifest, null, 2) + '\n');
+  const updatedDirs = spawnSync(
+    process.execPath,
+    [SCRIPT, '--root', cloneDir, '--require-certification'],
+    { cwd: cloneDir, encoding: 'utf8' },
+  );
+  assert.equal(updatedDirs.status, 0, updatedDirs.stdout + updatedDirs.stderr);
 });
