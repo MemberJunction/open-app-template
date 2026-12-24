@@ -52,6 +52,8 @@ You edited records under `metadata/` (applications, lookup seeds, actions...):
    loop above too.
 4. Commit the metadata JSON (`uuidgen` primaryKey, no `sync` block), with a changeset.
 
+**Automation**: run `mj release metadata-migration --dry-run --json` (and without `--dry-run` against a fresh generation DB) to hold back unreleased `Metadata_Sync` files safely, run `mj migrate --schema <schema>`, capture SQL with native `--app-schema` placeholder rewriting, convert PostgreSQL counterparts, and verify zero CodeGen drift. See [`docs/RELEASE_RUNBOOK.md`](../RELEASE_RUNBOOK.md).
+
 **Cadence**: one metadata seed per release, and `rr: metadata shipped` on the
 Version Packages PR checks that no metadata change is missing from it. When it is generated, core
 stored-procedure calls use `${mjSchema}` and this app's own calls

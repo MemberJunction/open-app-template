@@ -69,5 +69,54 @@
     "uiRegressionEnabled": false
   },
   "categories": ["Template"],
-  "tags": ["template", "sample", "starter"]
+  "tags": ["template", "sample", "starter"],
+  "release": {
+    "schemaVersion": "1.0",
+    "repoType": "open-app",
+    "topoDependencies": [
+      "core-mj"
+    ],
+    "metadataSync": {
+      "enabled": true,
+      "includedDirs": [
+        "metadata"
+      ],
+      "excludedOptionalDirs": [
+        "metadata-optional/integration-test"
+      ],
+      "holdbackUnreleasedGlob": "migrations/V*__Metadata_Sync*.sql",
+      "migrationsDir": "migrations",
+      "pgMigrationsDir": "migrations-pg",
+      "pgConvert": true,
+      "verifyCodeGenNoDrift": true
+    },
+    "certification": {
+      "enabled": true,
+      "worldManifestPath": null,
+      "testSuites": {
+        "deterministic": "mj-sample-app-integration",
+        "mjBench": false
+      }
+    },
+    "publish": {
+      "strategy": "changesets-npm",
+      "dryRunOnly": true,
+      "credentialRef": "NPM_OIDC_TRUSTED_PUBLISHER",
+      "hitlPolicy": {
+        "edge": "pr-approval",
+        "lts": "github-issue"
+      }
+    },
+    "backport": {
+      "enabled": false,
+      "ltsBranches": [],
+      "labels": [],
+      "autoProposeCategories": [
+        "security",
+        "data-loss",
+        "critical-regression"
+      ]
+    },
+    "runbookPath": "docs/RELEASE_RUNBOOK.md"
+  }
 }

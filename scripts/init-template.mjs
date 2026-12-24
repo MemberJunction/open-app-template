@@ -373,6 +373,14 @@ const m2 = JSON.parse(readFileSync('mj-app.json', 'utf8'));
 m2.name = name; m2.displayName = display; m2.description = description;
 m2.repository = repoUrl; m2.publisher = { name: publisher, email };
 if (m2.schema) m2.schema.name = schema;
+if (m2.release) {
+  if (m2.release.appName !== undefined) m2.release.appName = name;
+  if (m2.release.schema !== undefined) m2.release.schema = schema;
+  const detSuite = m2.release.certification?.testSuites?.deterministic;
+  if (detSuite === 'mj-sample-app-integration' || detSuite === `${cur.name}-integration`) {
+    m2.release.certification.testSuites.deterministic = `${name}-integration`;
+  }
+}
 writeFileSync('mj-app.json', JSON.stringify(m2, null, 2) + '\n');
 
 writeFileSync(SCHEMA_INFO, JSON.stringify([{
