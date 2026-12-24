@@ -245,3 +245,6 @@ migrations/v*/*__RSU_*.sql
 # explicitly un-ignore this one subtree.
 !/templates/claude-pack/dist/
 !/templates/claude-pack/dist/**
+
+# Local release holdback backup/journal state (mj release metadata-migration)
+.mj-release/

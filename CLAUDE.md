@@ -200,4 +200,6 @@ migration is generated once per release (below).
 - **The build engineer** generates one differential `Metadata_Sync` migration per release, from a fresh database.
 - **Rows missing after a fresh install** usually mean a release shipped without its metadata migration. Hand that to the build engineer rather than changing the installer.
 
+The canonical per-repo release contract lives in `mj-app.json` (`"release"` block) and is documented in [`docs/RELEASE_RUNBOOK.md`](docs/RELEASE_RUNBOOK.md). Use `mj release metadata-migration --dry-run --json` (or `mj sync push --app-schema <schema>`) so core `${mjSchema}` and app `${flyway:defaultSchema}` tokens are rewritten automatically without touching string literals.
+
 The model, and the Open App steps that differ from core (`--schema`, the `${mjSchema}` substitution): [Release Metadata Migrations Guide](https://github.com/MemberJunction/MJ/blob/next/guides/RELEASE_METADATA_MIGRATIONS_GUIDE.md).

@@ -22,7 +22,10 @@
     "check:test-ids": "node ./.github/scripts/check-test-ids.mjs",
     "change": "changeset",
     "version": "changeset version",
-    "version:prepare": "changeset version && node ci/sync-mj-app-version.mjs && pnpm install --lockfile-only"
+    "version:prepare": "changeset version && node ci/sync-mj-app-version.mjs && pnpm install --lockfile-only",
+    "check:release-contract": "node ./.github/scripts/validate-release-contract.mjs",
+    "check:release-contract:test": "node --test .github/scripts/__tests__/validate-release-contract.spec.mjs",
+    "mj:release:metadata-migration": "mj release metadata-migration --dry-run --json"
   },
   "repository": {
     "type": "git",

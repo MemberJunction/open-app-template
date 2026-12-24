@@ -96,6 +96,10 @@ jobs:
       - name: Validate world manifest and certification contract
         run: node ./.github/scripts/validate-world-manifest.mjs --require-certification
 
+      # Canonical per-repo release contract validator (mj-release.json or mj-app.json "release" block).
+      - name: Validate release contract
+        run: node ./.github/scripts/validate-release-contract.mjs
+
       # PRs into next (and next itself) build against MJ next and the sibling apps' next, from
       # source, in one generated pnpm workspace; release PRs and lts/* lines install the committed
       # lockfile, i.e. the published versions. See .github/actions/ci-install/action.yml.
