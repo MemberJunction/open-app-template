@@ -1,0 +1,27 @@
+[
+  {
+    "primaryKey": {
+      "ID": "F23508AA-38F0-4CE7-A98A-9616C74EEB40"
+    },
+    "fields": {
+      "Name": "mj-sample-app-integration",
+      "Description": "Starter Release Fortress integration test suite for Sample App.",
+      "Status": "Active"
+    },
+    "relatedEntities": {
+      "MJ: Test Suite Tests": [
+        {
+          "primaryKey": {
+            "ID": "67916C7E-C327-49E3-B8CB-5EA9FBE81CCB"
+          },
+          "fields": {
+            "SuiteID": "@parent:ID",
+            "TestID": "@lookup:MJ: Tests.Name=IT-SAMPLE-0001",
+            "Sequence": 1,
+            "Status": "Active"
+          }
+        }
+      ]
+    }
+  }
+]

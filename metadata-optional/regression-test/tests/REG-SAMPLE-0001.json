@@ -1,0 +1,74 @@
+[
+  {
+    "primaryKey": {
+      "ID": "0B051E74-A406-474C-A3CF-887F1E20EEB5"
+    },
+    "fields": {
+      "Name": "REG-SAMPLE-0001",
+      "Description": "Starter UI regression test shaped for ComputerUseTestDriver: uses {{baseUrl}} and {{world.records.mj-sample-app.primary}} (zero hardcoded record IDs) against a placeholder record route. Unresolved placeholders fail fast before launching the browser. Note: this template ships only the Overview resource (SampleAppOverviewResourceComponent); replace the placeholder route/goal with a real app surface, and note that PlaywrightTestDriver and automatic world.* manifest loading are not yet shipped in the current MJ checkout.",
+      "TypeID": "@lookup:MJ: Test Types.Name=Computer Use",
+      "Status": "Active",
+      "Tags": [
+        "release-fortress",
+        "regression-test",
+        "ui-regression",
+        "computer-use"
+      ],
+      "InputDefinition": {
+        "goal": "Starting from the Sample App Overview surface (SampleAppOverviewResourceComponent), open the placeholder record route for seeded record {{world.records.mj-sample-app.primary}} and verify the detail view renders with populated fields and no console errors. Replace this placeholder route and goal with a real entity view when adopting the starter.",
+        "startUrl": "{{baseUrl}}/app/sample-app/records/{{world.records.mj-sample-app.primary}}",
+        "allowedDomains": [
+          "localhost"
+        ]
+      },
+      "ExpectedOutcomes": {
+        "goalCompleted": true,
+        "finalUrlPattern": "{{baseUrl}}",
+        "minConfidence": 0.7,
+        "maxSteps": 15,
+        "judgeValidationCriteria": [
+          "The placeholder detail view for the target record renders with populated fields (replace with real app assertions when adopting the starter)",
+          "No unhandled error state or blank screen is visible"
+        ]
+      },
+      "Configuration": {
+        "testId": "REG-SAMPLE-0001",
+        "worldManifestInput": "world-manifest.mj-sample-app.json",
+        "targetRecordRef": "{{world.records.mj-sample-app.primary}}",
+        "headless": true,
+        "maxSteps": 15,
+        "maxExecutionTime": 180000,
+        "viewportWidth": 1280,
+        "viewportHeight": 720,
+        "oracles": [
+          {
+            "type": "goal-completion",
+            "weight": 0.5,
+            "config": {
+              "minConfidence": 0.7
+            }
+          },
+          {
+            "type": "step-count",
+            "weight": 0.3,
+            "config": {
+              "maxSteps": 15
+            }
+          },
+          {
+            "type": "url-match",
+            "weight": 0.2,
+            "config": {
+              "pattern": "{{baseUrl}}"
+            }
+          }
+        ],
+        "scoringWeights": {
+          "goal-completion": 0.5,
+          "step-count": 0.3,
+          "url-match": 0.2
+        }
+      }
+    }
+  }
+]

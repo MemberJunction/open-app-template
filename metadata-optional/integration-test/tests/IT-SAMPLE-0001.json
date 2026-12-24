@@ -1,0 +1,64 @@
+[
+  {
+    "primaryKey": {
+      "ID": "F9860CA4-24DE-49D7-AE3D-21888FFD3578"
+    },
+    "fields": {
+      "Name": "IT-SAMPLE-0001",
+      "Description": "Starter integration test: declares placeholder check bundle 'sample-app-security' (fails loudly until the app registers that bundle via mj.config.cjs testing.checkModules or --checks-module; alternatively replace with a real upstream bundle such as 'rls-isolation'). Carries forward-looking Release Fortress descriptors (noTeardown, worldManifestInput, worldManifestOutput, securityChecks.negativeChecks) for noGrant and rlsTenantB — note that no driver in the current MJ checkout executes those descriptor fields yet.",
+      "TypeID": "@lookup:MJ: Test Types.Name=Integration Test",
+      "Status": "Active",
+      "Tags": [
+        "release-fortress",
+        "integration-test",
+        "world-seed",
+        "security-rls-fls"
+      ],
+      "Configuration": {
+        "testId": "IT-SAMPLE-0001",
+        "tier": "deterministic",
+        "transport": "server",
+        "checks": [
+          {
+            "type": "sample-app-security"
+          }
+        ],
+        "noTeardown": true,
+        "throwawayCertificationDbRequired": true,
+        "worldManifestInput": "world-manifest.core-mj.json",
+        "worldManifestOutput": "world-manifest.mj-sample-app.json",
+        "securityChecks": {
+          "negativeChecks": [
+            {
+              "id": "noGrant-denied",
+              "principal": "noGrant",
+              "target": "sample_app.primary",
+              "operation": "read",
+              "expectedOutcome": "denied",
+              "description": "Verify a principal with no role grant cannot read or mutate sample app entities (FLS/entity permission negative check)."
+            },
+            {
+              "id": "rlsTenantB-isolated",
+              "principal": "rlsTenantB",
+              "target": "sample_app.primary",
+              "operation": "read",
+              "expectedOutcome": "empty_or_denied",
+              "description": "Verify a Tenant B principal cannot observe or mutate Tenant A records seeded in world-manifest.mj-sample-app.json (RLS negative check)."
+            }
+          ]
+        }
+      },
+      "InputDefinition": {
+        "worldManifestPath": "world-manifest.core-mj.json",
+        "seedMode": "additive-no-teardown"
+      },
+      "ExpectedOutcomes": {
+        "worldManifestWritten": "world-manifest.mj-sample-app.json",
+        "securityChecksPassed": [
+          "noGrant-denied",
+          "rlsTenantB-isolated"
+        ]
+      }
+    }
+  }
+]

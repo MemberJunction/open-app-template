@@ -208,6 +208,9 @@ const idMax = await ask('id-max', 'Entity ID range MAX', (v) => /^\d+$/.test(v) 
 const repoUrl = repo.replace(/\.git$/, '');
 const repoName = repoUrl.split('/').pop();
 const pascal = pascalOf(name);
+const appSlug = name;
+const shortSlug = name.replace(/^mj-/, '');
+const testIdPrefix = name.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
 const newPkgPrefix = pkgPrefixOfScope(scope);
 const schemaUuid = existingUuid ?? randomUUID().toUpperCase();
 
@@ -234,7 +237,14 @@ const pairs = [
   // Bare prefix text replaced only in template state (post-rename it can
   // collide with the display name); the quoted-colon config form is always safe.
   [`'${cur.prefix}: '`, `'${prefix}: '`],
-  ...(isTemplate ? [[cur.prefix, prefix], ['<Your App>', display]] : []),
+  ...(isTemplate ? [
+    [cur.prefix, prefix],
+    ['<Your App>', display],
+    ['IT-SAMPLE-', `IT-${testIdPrefix}-`],
+    ['REG-SAMPLE-', `REG-${testIdPrefix}-`],
+    ['EVAL-SAMPLE-', `EVAL-${testIdPrefix}-`],
+    ['sample-app', shortSlug],
+  ] : []),
 ];
 const seen = new Set();
 const replacements = pairs
@@ -252,7 +262,12 @@ rl.close();
 // mj-app.reference.jsonc is a verbatim copy of MJ's annotated reference manifest —
 // documentation, never read by a tool. Renaming inside it would only make it diverge
 // from upstream, so it is skipped along with this script itself.
-const SKIP = new Set(['scripts/init-template.mjs', 'mj-app.reference.jsonc']);
+const SKIP = new Set([
+  'scripts/init-template.mjs',
+  'mj-app.reference.jsonc',
+  '.github/scripts/__tests__/check-test-ids.spec.mjs',
+  '.github/scripts/__tests__/world-manifest.spec.mjs',
+]);
 const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean)
   .filter(f => !SKIP.has(f) && existsSync(f) && statSync(f).isFile());
 let changed = 0;
@@ -296,6 +311,63 @@ if (appRecordPath) {
   }
 }
 
+// ---------- starter MJ: Tests & MJ: Test Suites records ---------------------
+// Same collision rule as MJ: Applications above: every derived app must get its
+// own primaryKey.ID UUIDs (including nested MJ: Test Suite Tests rows) so
+// syncing into a shared additive OpenApp certification DB never overwrites
+// another app's records. Re-mint only when initializing from template state;
+// preserve IDs on subsequent re-runs.
+let starterTestsNote = null;
+const OPTIONAL_META_DIR = 'metadata-optional';
+function remintRecordUuids(rec) {
+  let count = 0;
+  if (!rec || typeof rec !== 'object') return count;
+  if (rec.primaryKey && typeof rec.primaryKey === 'object' && 'ID' in rec.primaryKey) {
+    rec.primaryKey.ID = randomUUID().toUpperCase();
+    delete rec.sync;                       // checksum is stale once the ID moves
+    count++;
+  }
+  if (rec.relatedEntities && typeof rec.relatedEntities === 'object') {
+    for (const children of Object.values(rec.relatedEntities)) {
+      if (!Array.isArray(children)) continue;
+      for (const child of children) {
+        count += remintRecordUuids(child);
+      }
+    }
+  }
+  return count;
+}
+if (isTemplate && existsSync(OPTIONAL_META_DIR)) {
+  let reminted = 0;
+  for (const sub of readdirSync(OPTIONAL_META_DIR)) {
+    for (const childDir of ['tests', 'test-suites']) {
+      const targetDir = `${OPTIONAL_META_DIR}/${sub}/${childDir}`;
+      if (!existsSync(targetDir) || !statSync(targetDir).isDirectory()) continue;
+      for (const file of readdirSync(targetDir)) {
+        if (!file.endsWith('.json') || file === '.mj-sync.json') continue;
+        const recordPath = `${targetDir}/${file}`;
+        try {
+          const parsed = JSON.parse(readFileSync(recordPath, 'utf8'));
+          const items = Array.isArray(parsed) ? parsed : [parsed];
+          let fileReminted = 0;
+          for (const rec of items) {
+            fileReminted += remintRecordUuids(rec);
+          }
+          if (fileReminted > 0) {
+            reminted += fileReminted;
+            writeFileSync(recordPath, JSON.stringify(parsed, null, 2) + '\n');
+          }
+        } catch (e) {
+          console.error(`⚠️  could not re-mint UUID in ${recordPath}: ${e.message}`);
+        }
+      }
+    }
+  }
+  if (reminted > 0) {
+    starterTestsNote = `${reminted} starter test/suite UUID(s) re-minted in metadata-optional/*/{tests,test-suites}/*.json`;
+  }
+}
+
 // ---------- authoritative JSON writes ----------------------------------------
 const m2 = JSON.parse(readFileSync('mj-app.json', 'utf8'));
 m2.name = name; m2.displayName = display; m2.description = description;
@@ -316,7 +388,7 @@ writeFileSync(SCHEMA_INFO, JSON.stringify([{
 }], null, 2) + '\n');
 
 console.log(`
-✅ Done — ${changed} file(s) rewritten; ${SCHEMA_INFO} ${existingUuid ? 'updated (UUID kept)' : 'activated (new pinned UUID)'}.${appRecordNote ? `\n   Application record: ${appRecordNote}` : ''}
+✅ Done — ${changed} file(s) rewritten; ${SCHEMA_INFO} ${existingUuid ? 'updated (UUID kept)' : 'activated (new pinned UUID)'}.${appRecordNote ? `\n   Application record: ${appRecordNote}` : ''}${starterTestsNote ? `\n   Starter tests:      ${starterTestsNote}` : ''}
 
 Next steps:
   1. Review:   git diff
@@ -324,6 +396,7 @@ Next steps:
   3. Build:    pnpm run build:packages
   4. First run? Branches + services: docs/template-docs/repo-setup.md
      and link into MJ:              docs/template-docs/linking-to-mj.md
+${isTemplate ? `  5. Release Fortress starters:   IT-${testIdPrefix}-* / REG-${testIdPrefix}-* prefixes and\n     world.records.${appSlug}.* refs updated; rename metadata-optional/*/tests/*-SAMPLE-0001.json\n     and metadata-optional/*/test-suites/*-integration.json before your first commit\n     (test IDs are append-only once committed). Note: estate-certify's integration step\n     fails until '${shortSlug}-security' is replaced with a real registered check bundle.\n     If you remove metadata-optional/integration-test, also update mj-app.json:\n     replace certification.suiteNames with your app's own suite (keep suiteNames\n     non-empty) and update or drop certification.testMetadataDirs, then verify with\n     node ./.github/scripts/validate-world-manifest.mjs --require-certification.` : ''}
 ${existingUuid ? '\nNOTE: the SchemaInfo UUID was preserved. If you changed the SCHEMA NAME and\nthe old schema was already pushed to a database, that database keeps the old\nrow — clean it up (or drop the dev schema) before re-syncing.' : '\nThe SchemaInfo UUID above is now pinned — never change it once pushed to any\ndatabase.'}
 You can re-run this script any time — Enter keeps current values.
 `);
