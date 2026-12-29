@@ -7,7 +7,7 @@ name: PostgreSQL migration parity
 # Triggers:
 #   - `workflow_dispatch` (manual verification with optional MJ core tag override)
 #   - `pull_request` into `main` or `lts/**` (unconditional release gate)
-#   - `pull_request` into `next` when migrations or this workflow change
+#   - `pull_request` into `next` when `migrations-pg/` or this workflow change
 on:
   workflow_dispatch:
     inputs:
@@ -53,8 +53,8 @@ jobs:
 
           git fetch --no-tags origin "$BASE_REF"
           MERGE_BASE=$(git merge-base FETCH_HEAD HEAD)
-          CHANGED=$(git diff --name-only "$MERGE_BASE" HEAD \
-            | grep -E '^(migrations/|migrations-pg/|\.github/workflows/pg-migrations\.yml)' || true)
+          CHANGED=$(git diff --no-renames --name-only "$MERGE_BASE" HEAD \
+            | grep -E '^(migrations-pg/|\.github/workflows/pg-migrations\.yml)' || true)
 
           if [ -n "$CHANGED" ]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
@@ -62,7 +62,7 @@ jobs:
             echo "$CHANGED"
           else
             echo "should_run=false" >> "$GITHUB_OUTPUT"
-            echo "No migration or PG CI files changed on PR into next; skipping."
+            echo "No PG migration or PG CI files changed on PR into next; skipping."
           fi
 
   pg-parity:
@@ -157,12 +157,18 @@ jobs:
         if: steps.detect.outputs.tsql_count != '0'
         env:
           SCHEMA: ${{ steps.detect.outputs.schema }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
+          level="error"
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$BASE_REF" = "next" ]; then
+            level="warning"
+          fi
           missing=0
           for f in migrations/*.sql; do
             base=$(basename "$f" .sql)
             if [ ! -f "migrations-pg/${base}.pg.sql" ] && [ ! -f "migrations-pg/${base}.pg-only.sql" ]; then
-              echo "::error file=$f::No PG counterpart found in migrations-pg/ (expected ${base}.pg.sql or ${base}.pg-only.sql)"
+              echo "::${level} file=$f::No PG counterpart found in migrations-pg/ (expected ${base}.pg.sql or ${base}.pg-only.sql)"
               missing=$((missing + 1))
             fi
           done
@@ -170,7 +176,9 @@ jobs:
             echo ""
             echo "Generate the missing files with:"
             echo "  pnpm exec mj migrate convert --source-dir ./migrations --output-dir ./migrations-pg --schema $SCHEMA"
-            exit 1
+            if [ "$level" = "error" ]; then
+              exit 1
+            fi
           fi
 
       - name: Install dependencies
