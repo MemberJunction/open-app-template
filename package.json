@@ -19,6 +19,7 @@
     "mj:codegen": "mj codegen",
     "mj:migrate:convert": "mj migrate convert --source-dir ./migrations --output-dir ./migrations-pg --schema sample_app",
     "mj:standards": "mj standards check",
+    "check:test-ids": "node ./.github/scripts/check-test-ids.mjs",
     "change": "changeset",
     "version": "changeset version",
     "version:prepare": "changeset version && node ci/sync-mj-app-version.mjs && pnpm install --lockfile-only"

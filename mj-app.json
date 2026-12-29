@@ -56,6 +56,18 @@
     "visibility": "public",
     "sourceDirectory": "packages"
   },
+  "certification": {
+    "suiteNames": [
+      "mj-sample-app-integration"
+    ],
+    "testMetadataDirs": [
+      "metadata-optional/integration-test"
+    ],
+    "worldSeedScript": null,
+    "worldManifestPath": null,
+    "regressionSuiteName": null,
+    "uiRegressionEnabled": false
+  },
   "categories": ["Template"],
   "tags": ["template", "sample", "starter"]
 }
