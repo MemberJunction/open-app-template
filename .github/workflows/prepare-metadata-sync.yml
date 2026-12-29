@@ -74,54 +74,24 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --tags origin next
-          OPEN_LINES=$(node .github/scripts/release-lines.mjs open-lines --file release-lines.json | jq -r '.[] | select(.branch != "next") | .branch' | tr '\n' ',' | sed 's/,$//')
-
-          if [ -z "$INPUT_LINE" ] || [ "$INPUT_LINE" = "next" ]; then
-            KEY="next"
-            BRANCH="next"
-            MJ_VERSION=$(node -e "
-              const range = require('./mj-app.json').mjVersionRange || '';
-              const m = range.match(/>=\s*([0-9][^\s]*)/);
-              if (!m) { console.error('Cannot parse mjVersionRange: ' + JSON.stringify(range)); process.exit(1); }
-              console.log(m[1]);
-            ")
-            # Prerelease ranges on next (e.g. 6.3.0-edge.1) migrate MJ Core from the `next` branch,
-            # matching clean-room-gate.yml; stable versions use the published tag `v<version>`.
-            if [[ "$MJ_VERSION" == *-* ]]; then
-              MJ_CORE_TAG="next"
-            else
-              MJ_CORE_TAG="v${MJ_VERSION}"
-            fi
-            APP_MAJOR=$(node -p "require('./package.json').version.split('.')[0]")
-          else
-            if ! [[ "$INPUT_LINE" =~ ^[0-9]+\.[0-9]+$ ]]; then
-              echo "::error::line must be empty, 'next', or look like 6.2 (got '$INPUT_LINE')."
-              exit 1
-            fi
-            RECORD=$(node .github/scripts/release-lines.mjs resolve "lts/$INPUT_LINE" --file release-lines.json)
-            if [ "$RECORD" = "{}" ]; then
-              MAIN_LINE=$(node .github/scripts/release-lines.mjs main-line --file release-lines.json)
-              if [ "$(jq -r '.key // empty' <<< "$MAIN_LINE")" = "$INPUT_LINE" ]; then
-                RECORD="$MAIN_LINE"
-              fi
-            fi
-            if [ "$RECORD" = "{}" ]; then
-              echo "::error::No such line in release-lines.json on next ('$INPUT_LINE')."
-              exit 1
-            fi
-            STATUS=$(jq -r .status <<< "$RECORD")
-            KEY=$(jq -r .key <<< "$RECORD")
-            BRANCH=$(jq -r .branch <<< "$RECORD")
-            MJ_VERSION=$(jq -r .mjVersion <<< "$RECORD")
-            MJ_CORE_TAG="v${MJ_VERSION}"
-            APP_MAJOR=$(jq -r .appMajor <<< "$RECORD")
-
-            if [ "$STATUS" != "open" ]; then
-              echo "::error::Line $KEY ($BRANCH) has status '$STATUS' — frozen LTS lines cannot take new Metadata_Sync migrations."
-              exit 1
-            fi
+          OPEN_LINES=""
+          KEY="next"
+          BRANCH="${INPUT_LINE:-next}"
+          if [ "$BRANCH" != "next" ]; then
             git fetch --no-tags origin "$BRANCH"
           fi
+          MJ_VERSION=$(node -e "
+            const range = require('./mj-app.json').mjVersionRange || '';
+            const m = range.match(/>=\s*([0-9][^\s]*)/);
+            if (!m) { console.error('Cannot parse mjVersionRange: ' + JSON.stringify(range)); process.exit(1); }
+            console.log(m[1]);
+          ")
+          if [[ "$MJ_VERSION" == *-* ]]; then
+            MJ_CORE_TAG="next"
+          else
+            MJ_CORE_TAG="v${MJ_VERSION}"
+          fi
+          APP_MAJOR=$(node -e "const v = (require('./mj-app.json').version || require('./package.json').version || '1.0.0'); console.log(v.split('.')[0]);")
 
           LAST_TAG=$(git tag -l "v${APP_MAJOR}.*" --sort=-v:refname | head -1 || true)
           DIFF_BASE="$LAST_TAG"
@@ -131,7 +101,7 @@ jobs:
           if [ -n "$INCLUDE_FOLDERS" ]; then
             FOLDERS="$INCLUDE_FOLDERS"
           elif [ -n "$DIFF_BASE" ]; then
-            FOLDERS=$(git diff --name-only "$DIFF_BASE" "origin/$BRANCH" -- metadata/ | awk -F/ 'NF>=2 {print $2}' | sort -u | paste -sd, - || true)
+            FOLDERS=$(git diff --name-only "$DIFF_BASE" "origin/$BRANCH" -- metadata/ | awk -F/ 'NF>=3 {print $2}' | sort -u | paste -sd, - || true)
           else
             FOLDERS=$(find metadata -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort -u | paste -sd, - || true)
           fi
@@ -147,9 +117,9 @@ jobs:
           # - KEY="next" always stamps > maxAll (edge band, after any edge-only migrations).
           # - An lts/* line stamps inside (maxNonEdge, minEdge) when edge-only migrations exist.
           STAMP=$(node - "$KEY" <<'EOF'
-          import { readdirSync, readFileSync } from 'node:fs';
+          import { existsSync, readdirSync, readFileSync } from 'node:fs';
           const key = process.argv[2];
-          const rl = JSON.parse(readFileSync('release-lines.json', 'utf8'));
+          const rl = existsSync('release-lines.json') ? JSON.parse(readFileSync('release-lines.json', 'utf8')) : {};
           const edge = new Set(rl.next?.edgeOnlyMigrations ?? []);
           const files = readdirSync('migrations').filter((f) => /^V\d{12}__.*\.sql$/.test(f));
           const tsOf = (f) => /^V(\d{12})/.exec(f)[1];
@@ -203,16 +173,18 @@ jobs:
           fi
 
           MIG_STEM="V${STAMP}__${NEXT_MINOR}__Metadata_Sync"
-          echo "needed=true" >> "$GITHUB_OUTPUT"
-          echo "key=$KEY" >> "$GITHUB_OUTPUT"
-          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
-          echo "mj_version=$MJ_VERSION" >> "$GITHUB_OUTPUT"
-          echo "mj_core_tag=$MJ_CORE_TAG" >> "$GITHUB_OUTPUT"
-          echo "app_major=$APP_MAJOR" >> "$GITHUB_OUTPUT"
-          echo "open_lines=$OPEN_LINES" >> "$GITHUB_OUTPUT"
-          echo "folders=$FOLDERS" >> "$GITHUB_OUTPUT"
-          echo "stamp=$STAMP" >> "$GITHUB_OUTPUT"
-          echo "mig_stem=$MIG_STEM" >> "$GITHUB_OUTPUT"
+          {
+            echo "needed=true"
+            echo "key=$KEY"
+            echo "branch=$BRANCH"
+            echo "mj_version=$MJ_VERSION"
+            echo "mj_core_tag=$MJ_CORE_TAG"
+            echo "app_major=$APP_MAJOR"
+            echo "open_lines=$OPEN_LINES"
+            echo "folders=$FOLDERS"
+            echo "stamp=$STAMP"
+            echo "mig_stem=$MIG_STEM"
+          } >> "$GITHUB_OUTPUT"
           echo "Preparing $MIG_STEM for $KEY ($BRANCH, MJ $MJ_VERSION, core tag $MJ_CORE_TAG) — folders: $FOLDERS"
 
       - name: Install sqlcmd
@@ -221,10 +193,10 @@ jobs:
           set -o pipefail
           if ! command -v sqlcmd &> /dev/null && [ ! -x /opt/mssql-tools18/bin/sqlcmd ]; then
             curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --batch --yes --dearmor -o /usr/share/keyrings/microsoft-prod.gpg
-            curl -fsSL https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
+            curl -fsSL "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list" | sudo tee /etc/apt/sources.list.d/mssql-release.list
             sudo apt-get update -qq
             sudo ACCEPT_EULA=Y apt-get install -y -qq mssql-tools18 unixodbc-dev
-            echo "/opt/mssql-tools18/bin" >> $GITHUB_PATH
+            echo "/opt/mssql-tools18/bin" >> "$GITHUB_PATH"
           fi
 
       - name: Generate and verify Metadata_Sync (.sql and .pg.sql)
@@ -240,6 +212,9 @@ jobs:
           DB_PORT: 1433
           DB_USERNAME: sa
           DB_PASSWORD: 'yourStrong(!)Password123'
+          CODEGEN_DB_USERNAME: sa
+          CODEGEN_DB_PASSWORD: 'yourStrong(!)Password123'
+          DB_TRUST_SERVER_CERTIFICATE: '1'
         run: |
           set -euo pipefail
           # Checkout the target branch's metadata and migrations into a clean working scratch dir
@@ -382,8 +357,9 @@ jobs:
           fi
 
           # 3. Wrap captured SQL with required Flyway/Skyway schema placeholder substitutions
-          #    (see migrations/README.md: formatAsMigration emits [${flyway:defaultSchema}] for
-          #    core SPs and [<APP_SCHEMA>] for app SPs; order matters).
+          #    (when formatAsMigration + schemaPlaceholders are configured, the logger already
+          #    emits [${flyway:defaultSchema}] and [${mjSchema}]; these rules normalize raw
+          #    [<APP_SCHEMA>] and [__mj] references for repos without formatAsMigration).
           TSQL_OUT="${GITHUB_WORKSPACE}/migrations/${MIG_STEM}.sql"
           PG_OUT="${GITHUB_WORKSPACE}/migrations-pg/${MIG_STEM}.pg.sql"
           {
@@ -393,8 +369,8 @@ jobs:
             echo "-- Included metadata folders: ${FOLDERS}"
             echo "-- ============================================================================="
             echo ""
+            # shellcheck disable=SC2016
             sed \
-              -e 's/\[\${flyway:defaultSchema}\]/[${mjSchema}]/g' \
               -e "s/\\[${APP_SCHEMA}\\]/[\${flyway:defaultSchema}]/g" \
               -e 's/\[__mj\]/[${mjSchema}]/g' \
               "$CAPTURED_SQL"
@@ -425,6 +401,7 @@ jobs:
           fi
 
           EXPANDED_SQL=$(mktemp --suffix=.sql)
+          # shellcheck disable=SC2016
           sed \
             -e 's/\${mjSchema}/__mj/g' \
             -e "s/\\\${flyway:defaultSchema}/${APP_SCHEMA}/g" \
@@ -445,10 +422,21 @@ jobs:
             echo "::error::PostgreSQL conversion did not produce ${PG_OUT}."
             exit 1
           fi
+          if ! head -n 1 "$PG_OUT" | grep -q '^-- @mj-pg-provenance: '; then
+            TSQL_SHA256=$(sha256sum "$TSQL_OUT" | awk '{print $1}')
+            PG_TMP=$(mktemp)
+            {
+              echo "-- @mj-pg-provenance: split-bake v1 source=${MIG_STEM}.sql source-sha256=${TSQL_SHA256} mode=baked"
+              cat "$PG_OUT"
+            } > "$PG_TMP"
+            mv "$PG_TMP" "$PG_OUT"
+          fi
 
-          echo "empty=false" >> "$GITHUB_OUTPUT"
-          echo "tsql_file=migrations/${MIG_STEM}.sql" >> "$GITHUB_OUTPUT"
-          echo "pg_file=migrations-pg/${MIG_STEM}.pg.sql" >> "$GITHUB_OUTPUT"
+          {
+            echo "empty=false"
+            echo "tsql_file=migrations/${MIG_STEM}.sql"
+            echo "pg_file=migrations-pg/${MIG_STEM}.pg.sql"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Upload dry-run artifacts
         if: steps.line.outputs.needed == 'true' && steps.gen.outputs.empty != 'true' && github.event.inputs.dry_run == 'true'
